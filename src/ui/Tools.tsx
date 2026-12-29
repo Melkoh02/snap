@@ -1,8 +1,10 @@
 import { Circle } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { setTool } from '../editor/commands'
+import { calm } from '../editor/motion'
 import { useEditor } from '../editor/store'
 import { ColorPicker } from './Color'
+import { Glide } from './Glide'
 import { Menu } from './Menu'
 import { TOOLS } from './toolList'
 
@@ -13,7 +15,7 @@ export function Tools() {
   const row = useRef<HTMLDivElement>(null)
   // On a phone the row scrolls, so bring the current tool into sight.
   useEffect(() => {
-    row.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    row.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm() ? 'auto' : 'smooth' })
   }, [tool])
   return (
     <div ref={row} className="tools" role="toolbar" aria-label="Tools">
@@ -29,6 +31,7 @@ export function Tools() {
           <span className="small-only">{item.name.replace('Colour picker', 'Picker').replace('Select brush', 'Mark')}</span>
         </button>
       ) : <hr key={i} />)}
+      <Glide />
     </div>
   )
 }

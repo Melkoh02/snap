@@ -12,6 +12,10 @@
   --line: #333;
   --ink: #f2f2f2;
   --quiet: #a6a6a6;
+  /* Passes its goal a little and comes back. */
+  --spring: cubic-bezier(.3, 1.45, .5, 1);
+  --soft-spring: cubic-bezier(.25, 1.18, .4, 1);
+  --out: cubic-bezier(.2, .8, .2, 1);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -113,7 +117,11 @@ kbd { font: inherit; }
 /* Tools */
 .tools { grid-area: tools; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; overflow-y: auto; scrollbar-width: none; }
 .tools .tool { flex: none; width: 36px; padding: 0; color: #cfcfcf; }
-.tools .tool[aria-pressed='true'] { background: var(--ink); color: #111; }
+.tools { position: relative; }
+.tools .tool { position: relative; z-index: 1; }
+.tools .tool[aria-pressed='true'] { background: none; color: #111; }
+.glide { position: absolute; top: 0; left: 0; border-radius: 7px; background: var(--ink); opacity: 0; pointer-events: none; }
+.glide[data-on='true'] { opacity: 1; }
 .tools .tool:disabled { color: #6b6b6b; }
 .tools hr { flex: none; width: 20px; height: 1px; margin: 5px 0; border: 0; background: var(--line); }
 .tools > .menu { display: none; }
@@ -212,7 +220,7 @@ kbd { font: inherit; }
 .header .panel { bottom: auto; top: calc(100% + 8px); }
 .panel h2, .session h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .panel p, .session p { margin: 0; color: #bdbdbd; }
-.choice { display: flex; padding: 3px; border-radius: 9px; background: var(--ground); }
+.choice { position: relative; isolation: isolate; display: flex; padding: 3px; border-radius: 9px; background: var(--ground); }
 .choice button {
   flex: 1;
   min-height: 34px;
@@ -224,10 +232,11 @@ kbd { font: inherit; }
   border-radius: 6px;
   color: #c4c4c4;
 }
-.choice button[aria-pressed='true'] { background: #454545; color: #fff; }
+.choice button[aria-pressed='true'] { color: #fff; }
+.choice .glide { z-index: -1; border-radius: 6px; background: #454545; }
 .choice button svg { width: 17px; height: 17px; }
-:is(.panel, .session) > .choice:has(:nth-child(5)) { flex-wrap: wrap; }
-:is(.panel, .session) > .choice:has(:nth-child(5)) button { flex-basis: 30%; }
+:is(.panel, .session) > .choice:has(button:nth-of-type(5)) { flex-wrap: wrap; }
+:is(.panel, .session) > .choice:has(button:nth-of-type(5)) button { flex-basis: 30%; }
 .panel[data-list='true'] { width: max-content; min-width: 232px; gap: 0; padding: 6px; }
 .commands hr { height: 1px; margin: 6px 10px; border: 0; background: #434343; }
 .commands button { width: 100%; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; text-align: left; white-space: nowrap; }
@@ -336,21 +345,22 @@ input[type='range'].hue::-webkit-slider-thumb { width: 18px; height: 18px; margi
   .side[data-open='true'], .panel, .header .panel, .panel[data-align='right'] {
     position: fixed;
     z-index: 10;
-    inset: auto 0 0;
+    /* A little of it stays below the edge, or a gap would show as it springs up. */
+    inset: auto 0 -60px;
     width: auto;
     margin: 0;
-    padding: 18px 16px calc(18px + var(--safe-bottom));
+    padding: 18px 16px calc(78px + var(--safe-bottom));
     border-radius: 16px 16px 0 0;
   }
-  .side[data-open='true'] { display: flex; max-height: 56dvh; background: #212121; box-shadow: 0 0 0 1px #3d3d3d, 0 -16px 40px rgb(0 0 0 / .4); }
-  .side[data-session='true'] { max-height: 48dvh; overflow: auto; }
+  .side[data-open='true'] { display: flex; max-height: calc(56dvh + 60px); background: #212121; box-shadow: 0 0 0 1px #3d3d3d, 0 -16px 40px rgb(0 0 0 / .4); }
+  .side[data-session='true'] { max-height: calc(48dvh + 60px); overflow: auto; }
   /* All of the curve and its buttons, without scrolling. */
-  .side[data-session='true']:has(.curve) { max-height: 60dvh; }
+  .side[data-session='true']:has(.curve) { max-height: calc(60dvh + 60px); }
   .curve { max-width: 24dvh; }
   .curve + p { display: none; }
   .side > .color { display: none; }
   .side .choice { background: var(--well); }
-  .panel[data-list='true'] { max-height: 70dvh; overflow: auto; padding-inline: 8px; }
+  .panel[data-list='true'] { max-height: calc(70dvh + 60px); overflow: auto; padding-inline: 8px; }
   .panel section + section { margin-top: 14px; }
   .panel section h2 { padding: 0 10px 6px; color: var(--quiet); }
   .commands button { height: 44px; }
@@ -393,3 +403,63 @@ input[type='range'].hue::-webkit-slider-thumb { width: 18px; height: 18px; margi
   .under .options .slider input { grid-column: 1 / -1; grid-row: auto; height: 18px; }
   .under .options .slider output { min-width: 0; }
 }
+
+/*
+ * Motion. Short, and mostly on the controls: while you work on the picture, it
+ * only moves when you move it. None of it runs when the device asks for less.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .tool, .primary, .wide, .choice button, .commands button, .history button, .swatches button, .well, .anchor button, .name, .select, .layer, .mask-pick {
+    transition: background-color .14s, color .14s, box-shadow .16s, scale .28s var(--spring);
+  }
+  :is(.tool, .primary, .swatches button, .well, .mask-pick):active:not(:disabled) { scale: .92; transition-duration: .08s; }
+  .wide:active:not(:disabled), .commands button:active:not(:disabled) { scale: .98; transition-duration: .08s; }
+  .tool svg { transition: rotate .4s var(--spring), scale .3s var(--spring); }
+  .glide { transition: translate .3s var(--spring), width .3s var(--out), height .3s var(--out); }
+
+  /* Icons that do a little of what their button does. */
+  .tools .tool[aria-pressed='true'] svg { animation: pop .38s var(--out); }
+  .files[aria-expanded='true'] svg { rotate: 180deg; }
+  .undo:active:not(:disabled) svg { rotate: -40deg; }
+  .redo:active:not(:disabled) svg { rotate: 40deg; }
+  .color-row .tool:active svg { rotate: 180deg; }
+  .layer > .tool svg, .tick svg { animation: pop .3s var(--out); }
+  .empty button:first-child svg { transition: rotate .5s var(--spring); }
+  @media (hover: hover) {
+    .swatches button:hover { z-index: 1; scale: 1.18; }
+    .empty button:first-child:hover svg { rotate: 90deg; }
+  }
+  input[type='range']::-webkit-slider-thumb { transition: scale .25s var(--spring); }
+  input[type='range']:hover::-webkit-slider-thumb { scale: 1.12; }
+  input[type='range']:active::-webkit-slider-thumb { scale: 1.3; }
+  .layer[data-lifted='true'] { scale: 1.03; }
+  .layer-pick { transition: opacity .2s; }
+
+  .panel { transform-origin: 16px 100%; animation: open .24s var(--spring); }
+  .header .panel { transform-origin: 16px 0; }
+  .panel[data-align='right'], .header .panel[data-align='right'] { transform-origin: calc(100% - 24px) 0; }
+  .panel[data-closing='true'] { animation: close .14s ease-in forwards; }
+  .notice p { animation: drop .45s var(--spring); }
+  .notice p[data-closing='true'] { animation: lift .14s ease-in forwards; }
+  /* Only for what takes long enough to wonder about. */
+  .notice .busy { animation: appear .2s .15s backwards; }
+  .under .options > * { animation: rise .22s var(--out) backwards; }
+  .side > * { animation: appear .2s; }
+  .empty > * { animation: rise .5s var(--out) backwards; }
+  .empty > :last-child { animation-delay: .08s; }
+  .help[open] { animation: open .28s var(--spring); }
+  .help[open]::backdrop { animation: appear .2s; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 1059px) {
+  .side[data-open='true'], .panel, .header .panel { animation: slide-up .36s var(--soft-spring); }
+  .side[data-closing='true'], .panel[data-closing='true'], .header .panel[data-closing='true'] { animation: slide-down .2s ease-in forwards; }
+}
+@keyframes open { from { opacity: 0; transform: scale(.94) } }
+@keyframes close { to { opacity: 0; transform: scale(.97) } }
+@keyframes appear { from { opacity: 0 } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } }
+@keyframes drop { from { opacity: 0; transform: translateY(-16px) scale(.95) } }
+@keyframes lift { to { opacity: 0; transform: translateY(-8px) } }
+@keyframes slide-up { from { transform: translateY(100%) } }
+@keyframes slide-down { to { transform: translateY(100%) } }
+@keyframes pop { 0% { transform: scale(.7) } 45% { transform: scale(1.16) } 75% { transform: scale(.96) } }

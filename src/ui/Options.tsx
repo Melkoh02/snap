@@ -4,11 +4,12 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { applySession, cancelSession, setTool } from '../editor/commands'
+import { live } from '../editor/live'
 import { isLine } from '../editor/shapes'
 import { isBrush, setBrush, setOptions, useEditor, type BrushTool } from '../editor/store'
 import { FONTS } from '../editor/text'
 import { finishTyping, restyle } from '../editor/tools'
-import { fit, viewOf, zoomBy, zoomTo } from '../editor/view'
+import { fit, glideBy, glideTo, viewOf } from '../editor/view'
 import { Choice, Select, Slider } from './controls'
 import { Menu } from './Menu'
 import { useNarrow } from './useNarrow'
@@ -20,7 +21,7 @@ export function Options() {
   const kind = useEditor((s) => s.session?.kind)
   const masking = useEditor((s) => s.maskOn !== null && s.maskOn === s.activeId && !!s.layers.find((l) => l.id === s.activeId)?.mask)
   return (
-    <div className="options" role="toolbar" aria-label="Tool options">
+    <div key={`${tool} ${kind}`} className="options" role="toolbar" aria-label="Tool options">
       {!empty && (kind === 'transform' ? <Finish>Drag the corners to resize. Hold Shift to stretch.</Finish> : kind === 'corners' ? <Finish>Click each corner. Click the first one to finish.</Finish> : (
         <>
           {isBrush(tool) && <BrushOptions tool={tool} />}
@@ -45,11 +46,11 @@ export function Zoom() {
   const zoom = useEditor((s) => viewOf(s).zoom)
   return (
     <div className="zoom">
-      <button type="button" className="tool" title="Zoom out (−)" aria-label="Zoom out" disabled={empty} onClick={() => zoomBy(1 / 1.4)}><Minus /></button>
-      <button type="button" className="tool percent" title="Fit the picture (0). Double-click for actual size (1)" disabled={empty} onClick={fit} onDoubleClick={() => zoomTo(1)}>
+      <button type="button" className="tool" title="Zoom out (−)" aria-label="Zoom out" disabled={empty} onClick={() => glideBy(1 / 1.4)}><Minus /></button>
+      <button type="button" className="tool percent" title="Fit the picture (0). Double-click for actual size (1)" disabled={empty} onClick={fit} onDoubleClick={() => glideTo(1)}>
         {empty ? '100%' : `${zoom < 0.1 ? (zoom * 100).toFixed(1) : Math.round(zoom * 100)}%`}
       </button>
-      <button type="button" className="tool" title="Zoom in (+)" aria-label="Zoom in" disabled={empty} onClick={() => zoomBy(1.4)}><Plus /></button>
+      <button type="button" className="tool" title="Zoom in (+)" aria-label="Zoom in" disabled={empty} onClick={() => glideBy(1.4)}><Plus /></button>
     </div>
   )
 }
@@ -171,6 +172,7 @@ function CropOptions() {
     if (!cropRatio) return
     const w = Math.round(Math.min(width, height * cropRatio))
     const h = Math.round(w / cropRatio)
+    if (session?.kind === 'crop') live.cropFrom = { box: session.box, at: performance.now() }
     useEditor.setState({ session: { kind: 'crop', box: { x: Math.round((width - w) / 2), y: Math.round((height - h) / 2), width: w, height: h } } })
   }
   if (session?.kind !== 'crop') return <button type="button" className="tool" onClick={() => setTool('crop')}>Crop again</button>
