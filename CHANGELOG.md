@@ -2,6 +2,16 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-29
+
+### Added
+
+- Soft motion: the tool highlight slides and settles, menus and sheets spring open, layers glide to their new places, and handles pop in. None of it runs when the device asks for reduced motion
+
+### Changed
+
+- The zoom buttons, the mouse wheel and fitting the picture move smoothly instead of jumping
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
@@ -30,5 +40,6 @@ The first version.
 - Installs as an app and works offline
 - Phone layout
 
+[1.2.0]: https://github.com/Melkoh02/snap/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Melkoh02/snap/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Melkoh02/snap/releases/tag/v1.0.0
