@@ -17,17 +17,19 @@ import { useNarrow } from './useNarrow'
 export function Options() {
   const tool = useEditor((s) => s.tool)
   const empty = useEditor((s) => !s.width)
-  const transforming = useEditor((s) => s.session?.kind === 'transform')
+  const kind = useEditor((s) => s.session?.kind)
+  const masking = useEditor((s) => s.maskOn !== null && s.maskOn === s.activeId && !!s.layers.find((l) => l.id === s.activeId)?.mask)
   return (
     <div className="options" role="toolbar" aria-label="Tool options">
-      {!empty && (transforming ? <Finish>Drag the corners to resize. Hold Shift to stretch.</Finish> : (
+      {!empty && (kind === 'transform' ? <Finish>Drag the corners to resize. Hold Shift to stretch.</Finish> : kind === 'corners' ? <Finish>Click each corner. Click the first one to finish.</Finish> : (
         <>
           {isBrush(tool) && <BrushOptions tool={tool} />}
+          {masking && (tool === 'brush' || tool === 'eraser') && <p>Mask: erase to hide, brush to bring back.</p>}
           {tool === 'move' && <p>Drag to move the layer. Drag a corner to resize it, or the top handle to turn it.</p>}
           {(tool === 'select' || tool === 'lasso' || tool === 'wand') && <SelectOptions tool={tool} />}
           {tool === 'crop' && <CropOptions />}
           {tool === 'fill' && <Matching />}
-          {tool === 'gradient' && <GradientOptions />}
+          {tool === 'gradient' && (masking ? <p>On the mask, drag from what should stay to what should fade away.</p> : <GradientOptions />)}
           {tool === 'shape' && <ShapeOptions />}
           {tool === 'text' && <TextOptions />}
           {tool === 'picker' && <p>Click a colour to use it. Alt+click sets the second colour.</p>}
@@ -75,11 +77,24 @@ const percent = (value: number) => `${Math.round(value)}%`
 function BrushOptions({ tool }: { tool: BrushTool }) {
   const brush = useEditor((s) => s.options.brushes[tool])
   const { pixelBrush, retouch, allLayers } = useEditor((s) => s.options)
+  const marking = useEditor((s) => s.options.selectMode)
   const square = pixelBrush && (tool === 'brush' || tool === 'eraser')
+  if (tool === 'mark') {
+    return (
+      <>
+        <Slider label="Size" min={1} max={500} curved value={brush.size} display={`${brush.size} px`} onChange={(size) => setBrush(tool, { size })} />
+        <Choice
+          label="Mode" value={marking === 'subtract' ? 'subtract' : 'add'} onChange={(value) => setOptions({ selectMode: value })}
+          options={[{ value: 'add', title: 'Add', label: <SquaresUnite /> }, { value: 'subtract', title: 'Take away (Alt)', label: <SquaresSubtract /> }]}
+        />
+        <p>Paint over what you want to select.</p>
+      </>
+    )
+  }
   return (
     <>
       {tool === 'retouch' && (
-        <Select label="Retouch" value={retouch} onChange={(value) => setOptions({ retouch: value })} options={{ blur: 'Blur', sharpen: 'Sharpen', lighten: 'Lighten', darken: 'Darken' }} />
+        <Select label="Retouch" value={retouch} onChange={(value) => setOptions({ retouch: value })} options={{ blur: 'Blur', sharpen: 'Sharpen', lighten: 'Lighten', darken: 'Darken', smudge: 'Smudge' }} />
       )}
       <Slider label="Size" min={1} max={500} curved value={brush.size} display={`${brush.size} px`} onChange={(size) => setBrush(tool, { size })} />
       {!square && tool !== 'heal' && <Slider label="Softness" min={0} max={100} value={brush.softness} display={percent(brush.softness)} onChange={(softness) => setBrush(tool, { softness })} />}
@@ -116,13 +131,19 @@ function Matching() {
 }
 
 function SelectOptions({ tool }: { tool: 'select' | 'lasso' | 'wand' }) {
-  const { selectShape, selectMode } = useEditor((s) => s.options)
+  const { selectShape, selectMode, lasso } = useEditor((s) => s.options)
   return (
     <>
       {tool === 'select' && (
         <Choice
           label="Shape" value={selectShape} onChange={(value) => setOptions({ selectShape: value })}
           options={[{ value: 'rectangle', title: 'Rectangle', label: <SquareDashed /> }, { value: 'ellipse', title: 'Ellipse', label: <CircleDashed /> }]}
+        />
+      )}
+      {tool === 'lasso' && (
+        <Choice
+          label="Draw" value={lasso} onChange={(value) => setOptions({ lasso: value })}
+          options={[{ value: 'free', label: 'Freehand' }, { value: 'corners', label: 'Corners' }]}
         />
       )}
       <Choice
@@ -225,7 +246,7 @@ export function OptionsMenu() {
   const plain = tool === 'move' || tool === 'hand' || tool === 'picker'
   // What finishes something is never hidden in the sheet.
   if (kind === 'crop') return <div className="options"><CropOptions /></div>
-  if (kind === 'transform') return <div className="options"><Finish /></div>
+  if (kind === 'transform' || kind === 'corners') return <div className="options"><Finish /></div>
   return (
     <>
       <Menu label="Tool options" disabled={plain} trigger={<><SlidersHorizontal /><span>Options</span></>}><Options /></Menu>

@@ -1,6 +1,7 @@
-import { ArrowDownToLine, Copy, Eye, EyeOff, Plus, Trash2, Type, X } from 'lucide-react'
+import { ArrowDownToLine, Copy, Eye, EyeOff, Plus, Trash2, Type, VenetianMask, X } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { addEmptyLayer, deleteLayer, duplicateLayer, mergeDown, moveLayer, settle } from '../editor/commands'
+import { addMask } from '../editor/mask'
 import { changeLayer, endEdit, travel, useEditor } from '../editor/store'
 import { BLENDS, type Layer } from '../editor/types'
 import { ColorPicker } from './Color'
@@ -15,7 +16,7 @@ export function Side() {
   const kind = useEditor((s) => s.session?.kind)
   const empty = useEditor((s) => !s.width)
   const [tab, setTab] = useState<'layers' | 'history'>('layers')
-  const panel = kind && kind !== 'transform' && kind !== 'crop'
+  const panel = kind && kind !== 'transform' && kind !== 'crop' && kind !== 'corners'
   return (
     <aside className="side" data-open={open || !!panel} data-session={!!panel}>
       {panel ? <SessionPanel /> : (
@@ -59,6 +60,7 @@ function Layers() {
         <div className="layer-actions">
           <button type="button" className="tool" title="New layer (Ctrl+Shift+N)" aria-label="New layer" onClick={after(addEmptyLayer)}><Plus /></button>
           <button type="button" className="tool" title="Duplicate (Ctrl+J)" aria-label="Duplicate" disabled={!active} onClick={after(duplicateLayer)}><Copy /></button>
+          <button type="button" className="tool" title={active?.mask ? 'Change the mask' : 'Add a mask, to hide parts without erasing them'} aria-label={active?.mask ? 'Change the mask' : 'Add mask'} disabled={!active} onClick={after(addMask)}><VenetianMask /></button>
           <button type="button" className="tool" title="Merge down (Ctrl+E)" aria-label="Merge down" disabled={at < 1} onClick={after(mergeDown)}><ArrowDownToLine /></button>
           <button type="button" className="tool" title="Delete layer" aria-label="Delete layer" disabled={layers.length < 2} onClick={after(() => deleteLayer())}><Trash2 /></button>
         </div>
@@ -69,6 +71,7 @@ function Layers() {
 
 function Row({ layer, active }: { layer: Layer; active: boolean }) {
   const [naming, setNaming] = useState(false)
+  const masking = useEditor((s) => active && s.maskOn === layer.id)
   const [lifted, setLifted] = useState(false)
 
   const startDrag = (down: PointerEvent<HTMLButtonElement>) => {
@@ -102,6 +105,7 @@ function Row({ layer, active }: { layer: Layer; active: boolean }) {
   }
 
   const pick = () => {
+    useEditor.setState({ maskOn: null })
     if (active) return
     settle()
     useEditor.setState({ activeId: layer.id })
@@ -132,6 +136,17 @@ function Row({ layer, active }: { layer: Layer; active: boolean }) {
             if (name && name !== layer.name) changeLayer({ ...layer, name }, 'Rename layer')
           }}
         />
+      )}
+      {layer.mask && !naming && (
+        <button
+          type="button" className="mask-pick" aria-label={`Mask of ${layer.name}`} title="Change the mask" aria-pressed={masking}
+          onClick={() => {
+            settle()
+            useEditor.setState({ activeId: layer.id, maskOn: layer.id })
+          }}
+        >
+          <Thumbnail layer={{ ...layer, canvas: layer.mask.canvas, x: layer.x + layer.mask.dx, y: layer.y + layer.mask.dy }} />
+        </button>
       )}
       {layer.text && !naming && <Type className="layer-kind" aria-label="Text" />}
       <button

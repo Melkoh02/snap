@@ -81,11 +81,14 @@ export function contentBox(layer: Layer): Box | null {
   return box ? { ...box, x: box.x + layer.x, y: box.y + layer.y } : null
 }
 
+/** A layer's mask, left where it is while the layer's corner moves to `to`. */
+export const shiftMask = ({ mask, x, y }: Layer, to: { x: number; y: number }) => mask && { ...mask, dx: mask.dx + x - to.x, dy: mask.dy + y - to.y }
+
 /** A copy of the layer that reaches every edge of the document, ready to draw on. */
 export function coverDocument(layer: Layer, width: number, height: number): Layer {
   const box = union(boxOf(layer), { x: 0, y: 0, width, height })
   return {
-    ...layer, text: undefined, x: box.x, y: box.y,
+    ...layer, text: undefined, x: box.x, y: box.y, mask: shiftMask(layer, box),
     canvas: drawn(box.width, box.height, (ctx) => ctx.drawImage(layer.canvas, layer.x - box.x, layer.y - box.y)),
   }
 }

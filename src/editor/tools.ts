@@ -1,9 +1,10 @@
-import { boxOf, contentBox, context, coverDocument, drawn, mixMasked, pixelsOf } from './canvas'
+import { boxOf, contentBox, context, coverDocument, drawn, mixMasked, pixelsOf, shiftMask } from './canvas'
 import { toHex, toRgb } from './color'
 import { flatten, frameNow, turnHandle } from './draw'
 import { flood } from './flood'
 import { boxBetween, HANDLES, isOn, pointOn, resize, resizeBox, type Handle } from './geometry'
 import { clearLive, live, redraw } from './live'
+import { asLayer, maskedLayer, withMask } from './mask'
 import { combine, maskCanvas, selectionOf, type SelectMode } from './selection'
 import { isLine, shapePath } from './shapes'
 import { activeLayer, addLayer, changeLayer, edit, isBrush, newLayer, notify, setOptions, useEditor, type Options, type Session } from './store'
@@ -33,6 +34,7 @@ const handleAt = (press: Press, handles: Point[]): Handle | null => {
 
 export function startGesture(press: Press): Gesture | null {
   const { tool } = get()
+  if (tool === 'mark') return markSelection(press)
   if (isBrush(tool)) {
     if (tool === 'clone' && press.alt) {
       setCloneSource(press.p)
@@ -109,7 +111,8 @@ const currentTransform = () => {
 
 /** Make the topmost layer with something at this point the active one. */
 function pickLayer({ x, y }: Point) {
-  const hit = get().layers.findLast((l) => l.visible && context(l.canvas).getImageData(Math.floor(x - l.x), Math.floor(y - l.y), 1, 1).data[3] > 20)
+  const solid = (canvas: Canvas, left: number, top: number) => context(canvas).getImageData(Math.floor(x - left), Math.floor(y - top), 1, 1).data[3]
+  const hit = get().layers.findLast((l) => l.visible && solid(l.canvas, l.x, l.y) > 20 && !(l.mask && solid(l.mask.canvas, l.x + l.mask.dx, l.y + l.mask.dy) > 235))
   if (hit) set({ activeId: hit.id })
 }
 
@@ -117,6 +120,7 @@ const modeOf = ({ shift, alt }: Press): SelectMode => (shift && alt ? 'intersect
 
 function select(press: Press): Gesture {
   const { width, height, selection, tool, options } = get()
+  if (tool === 'lasso' && options.lasso === 'corners') return corner(press)
   const mode = modeOf(press)
   const from = press.p
   const zoom = currentView().zoom
@@ -151,6 +155,65 @@ function select(press: Press): Gesture {
         const mask = drawn(width, height, (ctx) => ctx.fill(path))
         edit({ selection: combine(selection, mask, mode) }, 'Select')
       } else if (selection && mode === 'replace') edit({ selection: null }, 'Deselect')
+      clearLive()
+    },
+    cancel: clearLive,
+  }
+}
+
+/** Place one more corner, or finish at the first one or with a double click. */
+function corner(press: Press): Gesture {
+  const { session } = get()
+  const before = session?.kind === 'corners' ? session : null
+  const points = before?.points ?? []
+  const mode = before?.mode ?? modeOf(press)
+  const show = (p: Point) => set({ session: { kind: 'corners', mode, points: [...points, p] } })
+  const near = (p: Point | undefined) => !!p && distance(p, press.p) <= reach(press, 8)
+  const done = points.length > 2 && (near(points[0]) || near(points.at(-1)))
+  if (!done && !near(points.at(-1))) show(press.p)
+  return {
+    move: ({ p }) => !done && show(p),
+    up: () => done && finishCorners(),
+    cancel: () => set({ session: before }),
+  }
+}
+
+export function finishCorners() {
+  const { session, width, height, selection } = get()
+  if (session?.kind !== 'corners') return
+  const { points, mode } = session
+  set({ session: null })
+  if (points.length < 3) return
+  const mask = drawn(width, height, (ctx) => {
+    for (const point of points) ctx.lineTo(point.x, point.y)
+    ctx.fill()
+  })
+  edit({ selection: combine(selection, mask, mode) }, 'Select')
+}
+
+/** Paint over what should be selected. */
+function markSelection(press: Press): Gesture {
+  const { width, height, selection, options } = get()
+  const { size } = options.brushes.mark
+  const mode = press.alt || (!press.shift && options.selectMode === 'subtract') ? 'subtract' : 'add'
+  const path = new Path2D()
+  path.moveTo(press.p.x, press.p.y)
+  // A line to the same place still leaves a round dot.
+  path.lineTo(press.p.x, press.p.y)
+  live.marked = { path, size }
+  redraw()
+  return {
+    move: ({ p }) => {
+      path.lineTo(p.x, p.y)
+      redraw()
+    },
+    up: () => {
+      const mask = drawn(width, height, (ctx) => {
+        ctx.lineWidth = size
+        ctx.lineCap = ctx.lineJoin = 'round'
+        ctx.stroke(path)
+      })
+      edit({ selection: combine(selection, mask, mode) }, 'Select')
       clearLive()
     },
     cancel: clearLive,
@@ -227,16 +290,18 @@ function gradient({ p: from }: Press): Gesture | null {
   const { width, height, selection, primary, secondary, options, layers } = get()
   const layer = paintable()
   if (!layer) return null
-  const base = coverDocument(layer, width, height)
+  const masked = maskedLayer()
+  const base = coverDocument(masked ? asLayer(masked) : layer, width, height)
+  const finished = (canvas: Canvas) => (masked ? withMask(masked, { ...base, canvas }) : { ...base, canvas })
   const paint = (to: Point) => {
     const over = drawn(base.canvas.width, base.canvas.height, (ctx) => {
-      ctx.drawImage(base.canvas, 0, 0)
+      if (!masked) ctx.drawImage(base.canvas, 0, 0)
       ctx.translate(-base.x, -base.y)
       const colours = options.gradient === 'linear'
         ? ctx.createLinearGradient(from.x, from.y, to.x, to.y)
         : ctx.createRadialGradient(from.x, from.y, 0, from.x, from.y, Math.max(1, distance(from, to)))
-      colours.addColorStop(0, primary)
-      colours.addColorStop(1, options.gradientTo === 'clear' ? primary + '00' : secondary)
+      colours.addColorStop(0, masked ? '#00000000' : primary)
+      colours.addColorStop(1, masked ? '#000000' : options.gradientTo === 'clear' ? primary + '00' : secondary)
       ctx.fillStyle = colours
       ctx.fillRect(0, 0, width, height)
     })
@@ -247,14 +312,14 @@ function gradient({ p: from }: Press): Gesture | null {
     move: ({ p }) => {
       if (distance(p, from) < 1) return
       result = paint(p)
-      live.layers = layers.map((l) => (l.id === layer.id ? { ...base, canvas: result! } : l))
+      live.layers = layers.map((l) => (l.id === layer.id ? finished(result!) : l))
       live.draft = new Path2D()
       live.draft.moveTo(from.x, from.y)
       live.draft.lineTo(p.x, p.y)
       redraw()
     },
     up: () => {
-      if (result) changeLayer({ ...base, canvas: result }, 'Gradient')
+      if (result) changeLayer(finished(result), masked ? 'Fade' : 'Gradient')
       clearLive()
     },
     cancel: clearLive,
@@ -382,5 +447,6 @@ export function restyle(style: Partial<TextStyle>) {
   const part = { left: 0, center: 0.5, right: 1 }[text.align]
   const inner = (width: number, of: TextStyle) => width - paddingOf(of) * 2
   const x = layer.x + paddingOf(layer.text) - paddingOf(text) + part * (inner(layer.canvas.width, layer.text) - inner(canvas.width, text))
-  changeLayer({ ...layer, x: Math.round(x), text, canvas, name: text.text.trim().split('\n')[0].slice(0, 40) || 'Text' }, 'Text', `text:${layer.id}`)
+  const to = { x: Math.round(x), y: layer.y }
+  changeLayer({ ...layer, ...to, mask: shiftMask(layer, to), text, canvas, name: text.text.trim().split('\n')[0].slice(0, 40) || 'Text' }, 'Text', `text:${layer.id}`)
 }

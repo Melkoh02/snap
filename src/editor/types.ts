@@ -41,6 +41,8 @@ export type Layer = {
   x: number
   y: number
   canvas: Canvas
+  /** What is hidden, as solid pixels. It is placed from the layer's corner; everything outside it shows. */
+  mask?: { canvas: Canvas; dx: number; dy: number }
   /** Set while the layer can still be edited as text. */
   text?: TextStyle
 }

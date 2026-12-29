@@ -1,6 +1,7 @@
 import { drawn, makeCanvas, context, contentBox } from './canvas'
 import { HANDLES, placeAt, pointOn, type Placement } from './geometry'
 import { live, type Drawn } from './live'
+import { maskMatrix } from './mask'
 import { isBrush, useEditor } from './store'
 import { transformOf } from './transform'
 import type { Box, Canvas, Doc } from './types'
@@ -8,9 +9,42 @@ import { viewOf } from './view'
 
 type Ctx = CanvasRenderingContext2D
 
+let scratch: Canvas | null = null
+
+/** One layer without what its mask hides, on a canvas like the one `ctx` draws on. */
+function drawMasked(ctx: Ctx, layer: Drawn): Canvas {
+  scratch ??= makeCanvas(1, 1)
+  const { width, height } = ctx.canvas
+  if (scratch.width !== width || scratch.height !== height) Object.assign(scratch, { width, height })
+  const own = context(scratch)
+  own.setTransform(1, 0, 0, 1, 0, 0)
+  own.clearRect(0, 0, width, height)
+  own.setTransform(ctx.getTransform())
+  own.imageSmoothingEnabled = ctx.imageSmoothingEnabled
+  own.imageSmoothingQuality = ctx.imageSmoothingQuality
+  drawLayers(own, [{ ...layer, mask: undefined, opacity: 1, blend: 'source-over' }])
+  own.globalCompositeOperation = 'destination-out'
+  const { canvas, dx, dy } = layer.mask!
+  const matrix = layer.maskMatrix ?? new DOMMatrix().translate(layer.x + dx, layer.y + dy)
+  own.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
+  own.drawImage(canvas, 0, 0)
+  own.globalCompositeOperation = 'source-over'
+  return scratch
+}
+
 export function drawLayers(ctx: Ctx, layers: Drawn[]) {
   for (const layer of layers) {
     if (!layer.visible || !layer.opacity) continue
+    if (layer.mask) {
+      const canvas = drawMasked(ctx, layer)
+      ctx.save()
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.globalAlpha = layer.opacity
+      ctx.globalCompositeOperation = layer.blend
+      ctx.drawImage(canvas, 0, 0)
+      ctx.restore()
+      continue
+    }
     const { width, height } = layer.size ?? layer.canvas
     ctx.globalAlpha = layer.opacity
     ctx.globalCompositeOperation = layer.blend
@@ -102,6 +136,23 @@ export function drawStage(canvas: Canvas, ratio: number) {
   if (selection && !live.draft && session?.kind !== 'transform') trace(selection.outline, true)
   if (live.draft) trace(live.draft, false)
 
+  if (live.marked) {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(zoom, zoom)
+    ctx.lineWidth = live.marked.size
+    ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgb(80 160 255 / .5)'
+    ctx.stroke(live.marked.path)
+    ctx.restore()
+  }
+  if (session?.kind === 'corners') {
+    const path = new Path2D()
+    for (const point of session.points) path.lineTo(point.x, point.y)
+    if (live.pointer) path.lineTo((live.pointer.x - x) / zoom, (live.pointer.y - y) / zoom)
+    trace(path, false)
+    for (const point of session.points) knob(ctx, point.x * zoom + x, point.y * zoom + y)
+  }
   if (session?.kind === 'crop') drawCrop(ctx, session.box, { zoom, x, y }, canvas.width / ratio, canvas.height / ratio)
   if (tool === 'move' && !live.layers) {
     const frame = frameNow()
@@ -118,9 +169,10 @@ export function drawStage(canvas: Canvas, ratio: number) {
 export function layersNow(): Drawn[] {
   const { layers, session, typing } = useEditor.getState()
   if (session?.kind === 'transform') {
-    const { layer, piece, rest, place } = session
+    const { layer, piece, rest, start, place } = session
+    const carried = !rest && layer.mask ? { maskMatrix: maskMatrix(layer, piece, start, place) } : {}
     const empty = makeCanvas(1, 1)
-    return layers.map((l) => (l.id === layer.id ? { ...l, ...(rest ?? { canvas: empty }), piece: { canvas: piece, matrix: transformOf(place, piece) } } : l))
+    return layers.map((l) => (l.id === layer.id ? { ...l, ...(rest ?? { canvas: empty }), ...carried, piece: { canvas: piece, matrix: transformOf(place, piece) } } : l))
   }
   return typing ? layers.map((l) => (l.id === typing ? { ...l, visible: false } : l)) : layers
 }

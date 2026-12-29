@@ -3,10 +3,11 @@ import { flatten } from './draw'
 import { FILTERS } from './filters'
 import { heal } from './heal'
 import { clearLive, live, redraw } from './live'
+import { asLayer, maskedLayer, withMask } from './mask'
 import { activeLayer, changeLayer, notify, useEditor, whileBusy, type BrushTool } from './store'
 import type { Box, Canvas, Point } from './types'
 
-const LABELS = { brush: 'Brush', eraser: 'Erase', clone: 'Clone', heal: 'Heal', retouch: 'Retouch' }
+const LABELS = { mark: 'Select', brush: 'Brush', eraser: 'Erase', clone: 'Clone', heal: 'Heal', retouch: 'Retouch' }
 const TILE = 256
 const MARGIN = 16
 /** What the heal tool shows until the pointer lifts. */
@@ -52,6 +53,7 @@ function retouched(base: Canvas) {
     sharpen: (image: ImageData) => FILTERS.sharpen.run(image, { strength: 100, radius: 2 }, 1),
     lighten: (image: ImageData) => FILTERS.light.run(image, { brightness: 35, contrast: 0 }),
     darken: (image: ImageData) => FILTERS.light.run(image, { brightness: -35, contrast: 0 }),
+    smudge: () => {},
   }[mode]
   const prepare = (box: Box) => {
     for (let y = Math.floor(box.y / TILE); y * TILE < box.y + box.height; y++) {
@@ -88,7 +90,7 @@ function healed(base: Canvas, marks: Canvas, limit: { mask: Canvas; x: number; y
   return result
 }
 
-export function startStroke(tool: BrushTool, start: Point, pressure: number, joined: boolean) {
+export function startStroke(chosen: BrushTool, start: Point, pressure: number, joined: boolean) {
   const { options, primary, layers, width, height, selection } = useEditor.getState()
   const layer = activeLayer()
   if (!layer) return null
@@ -96,35 +98,61 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
     notify('This layer is hidden. Show it to draw on it.')
     return null
   }
+  // On a mask, erasing hides and the brush brings back, which is the other way round for what is kept.
+  const masked = maskedLayer()
+  const tool = masked && chosen === 'brush' ? 'eraser' : masked && chosen === 'eraser' ? 'brush' : chosen
   if (tool === 'clone' && !live.source) {
     notify('Choose what to copy first: Alt+click it, or press “Pick source”.')
     return null
   }
-  if (layer.text) notify('The text is now a picture. Undo to edit its words again.')
-  const { size, softness, opacity } = options.brushes[tool]
+  if (layer.text && !masked) notify('The text is now a picture. Undo to edit its words again.')
+  const { size, softness, opacity } = options.brushes[chosen]
   const square = options.pixelBrush && (tool === 'brush' || tool === 'eraser')
 
-  const base = coverDocument(layer, width, height)
+  const color = masked ? '#000000' : primary
+  const base = coverDocument(masked ? asLayer(masked) : layer, width, height)
+  const finished = (canvas: Canvas) => (masked ? withMask(masked, { ...base, canvas }) : { ...base, canvas })
   const work = drawn(base.canvas.width, base.canvas.height, (ctx) => ctx.drawImage(base.canvas, 0, 0))
   const marks = makeCanvas(work.width, work.height)
-  const tip = makeTip(size, softness, tool === 'brush' ? primary : tool === 'heal' ? HEALING : '#000000')
+  const tip = makeTip(size, softness, tool === 'brush' ? color : tool === 'heal' ? HEALING : '#000000')
   if (tool === 'clone') offset ??= { x: live.source!.x - start.x, y: live.source!.y - start.y }
   const copied = tool === 'clone' ? (options.allLayers ? { canvas: flatten({ width, height, layers }), x: 0, y: 0 } : base) : null
-  const effect = tool === 'retouch' ? retouched(base.canvas) : null
+  const smudging = tool === 'retouch' && options.retouch === 'smudge'
+  const effect = tool === 'retouch' && !smudging ? retouched(base.canvas) : null
   const everything = { x: 0, y: 0, width: work.width, height: work.height }
-  live.layers = layers.map((l) => (l.id === layer.id ? { ...base, canvas: work } : l))
+  live.layers = layers.map((l) => (l.id === layer.id ? finished(work) : l))
 
   let at = { x: start.x - base.x, y: start.y - base.y }
   let dirty: Box | null = null
 
+  let smeared: Point | null = null
+  /** Pull what is under the brush along with it. Whole pixels only, or it would blur on its own. */
+  const smear = ({ x, y }: Point, force: number) => {
+    const to = { x: Math.round(x - tip.width / 2), y: Math.round(y - tip.height / 2) }
+    const from = smeared
+    smeared = to
+    if (!from || (from.x === to.x && from.y === to.y)) return
+    const carried = drawn(tip.width, tip.height, (ctx) => {
+      ctx.drawImage(work, -from.x, -from.y)
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.drawImage(tip, 0, 0)
+      if (selection) ctx.drawImage(selection.mask, -base.x - to.x, -base.y - to.y)
+    })
+    const ctx = context(work)
+    ctx.globalAlpha = (opacity / 100) * force
+    ctx.drawImage(carried, to.x, to.y)
+    ctx.globalAlpha = 1
+  }
+
   const dab = ({ x, y }: Point, force: number) => {
+    if (smudging) return smear({ x, y }, force)
     const scale = 0.15 + 0.85 * force
     const ctx = context(marks)
     let box: Box
     if (square) {
       const side = Math.max(1, Math.round(size * scale))
       box = { x: Math.floor(x - (side - 1) / 2), y: Math.floor(y - (side - 1) / 2), width: side, height: side }
-      ctx.fillStyle = tool === 'brush' ? primary : '#000'
+      ctx.fillStyle = tool === 'brush' ? color : '#000'
       ctx.fillRect(box.x, box.y, side, side)
     } else {
       const side = tip.width * scale
@@ -136,6 +164,7 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
 
   /** Bring the working copy up to date where the brush has been. */
   const settle = () => {
+    if (smudging) return redraw()
     if (!dirty) return
     const left = Math.floor(dirty.x) - 1
     const top = Math.floor(dirty.y) - 1
@@ -176,7 +205,7 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
     redraw()
   }
 
-  const spacing = square ? 1 : Math.max(0.5, size * 0.08)
+  const spacing = square ? 1 : smudging ? Math.max(1, size * 0.04) : Math.max(0.5, size * 0.08)
   const lineTo = (p: Point, force: number) => {
     const to = { x: p.x - base.x, y: p.y - base.y }
     const length = Math.hypot(to.x - at.x, to.y - at.y)
@@ -206,7 +235,7 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
     up: () => {
       if (tool === 'heal') whileBusy('Healing…', () => changeLayer({ ...base, canvas: healed(base.canvas, marks, selection && { mask: selection.mask, x: -base.x, y: -base.y }) }, LABELS.heal)).finally(clearLive)
       else {
-        changeLayer({ ...base, canvas: work }, LABELS[tool])
+        changeLayer(finished(work), masked ? (chosen === 'eraser' ? 'Hide' : 'Bring back') : LABELS[tool])
         clearLive()
       }
     },

@@ -8,9 +8,10 @@ Pictures never leave your device.
 
 - **Layers** with opacity and 15 blend modes. Drag to reorder, double-click to rename, merge or flatten
 - **Move, resize and turn** a layer, or only the part you selected
-- **Select** by rectangle, ellipse, lasso or colour, then add, take away or keep the overlap. Soften the edge or invert it
+- **Masks** hide parts of a layer without erasing them: the eraser hides, the brush brings back, and a gradient fades
+- **Select** by rectangle, ellipse, lasso, corner by corner, with a brush or by colour, then add, take away or keep the overlap. Grow, shrink, soften or invert it
 - **Paint** with a brush, eraser, fill or gradient. The brush can also draw single pixels
-- **Fix** with the clone tool, heal spots from what is around them, or blur, sharpen, lighten and darken by brush
+- **Fix** with the clone tool, heal spots from what is around them, or blur, sharpen, lighten, darken and smudge by brush
 - **Shapes and text**, each on its own layer. Text stays editable until you paint on it
 - **Eleven adjustments, with curves, and eleven effects**, previewed as you move the sliders, and limited to the selection if there is one
 - **Crop, resize, rotate and flip**, and change the canvas around the picture
