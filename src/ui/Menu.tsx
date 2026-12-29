@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { usePresence } from './usePresence'
 
 type Props = {
   /** Names the button and titles the panel. */
@@ -20,6 +21,7 @@ export function Menu({ label, trigger, className = 'tool', align = 'left', disab
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const visible = open && !disabled
+  const { mounted, closing } = usePresence(visible)
 
   useEffect(() => {
     if (!visible) return
@@ -55,8 +57,8 @@ export function Menu({ label, trigger, className = 'tool', align = 'left', disab
       >
         {trigger}
       </button>
-      {visible && (
-        <div className="panel" id={id} role="group" aria-label={label} data-align={align} data-list={list}>
+      {mounted && (
+        <div className="panel" data-closing={closing} inert={closing} id={id} role="group" aria-label={label} data-align={align} data-list={list}>
           {!list && <h2>{label}</h2>}
           {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>

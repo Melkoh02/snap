@@ -4,6 +4,7 @@ import { FILTERS, startValues, type FilterId, type Pixels } from './filters'
 import { flood } from './flood'
 import { boundsOf, boxBetween, placeAt, pointOn, resize, resizeBox, turnedAt } from './geometry'
 import { heal } from './heal'
+import { easeOut, elastic, settleIn } from './motion'
 import { traceOutline } from './outline'
 
 /** One letter per pixel: # is black, . is white and a space is clear. */
@@ -60,6 +61,16 @@ describe('geometry', () => {
     expect(boxBetween({ x: 10, y: 10 }, { x: 4, y: 7 }, 1)).toEqual({ x: 4, y: 4, width: 6, height: 6 })
   })
   it('pulls one side of a box', () => expect(resizeBox(box, { x: -1, y: 0 }, { x: 0, y: 99 }, 0)).toEqual({ x: 0, y: 10, width: 110, height: 50 }))
+})
+
+describe('motion', () => {
+  it.each([easeOut, settleIn, elastic])('starts at nothing and ends exactly at its goal', (ease) => {
+    expect(ease(0)).toBeCloseTo(0)
+    expect(ease(1)).toBe(1)
+  })
+  it('only passes the goal a little', () => {
+    for (let t = 0; t <= 1; t += 0.01) for (const ease of [settleIn, elastic]) expect(ease(t)).toBeLessThan(1.12)
+  })
 })
 
 describe('colour', () => {

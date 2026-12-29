@@ -1,12 +1,15 @@
 import { ArrowDownToLine, Copy, Eye, EyeOff, Plus, Trash2, Type, VenetianMask, X } from 'lucide-react'
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { addEmptyLayer, deleteLayer, duplicateLayer, mergeDown, moveLayer, settle } from '../editor/commands'
 import { addMask } from '../editor/mask'
+import { calm, SPRING } from '../editor/motion'
 import { changeLayer, endEdit, travel, useEditor } from '../editor/store'
 import { BLENDS, type Layer } from '../editor/types'
 import { ColorPicker } from './Color'
 import { Choice, Select, Slider } from './controls'
 import { SessionPanel } from './SessionPanel'
+import { useNarrow } from './useNarrow'
+import { usePresence } from './usePresence'
 
 const ROW = 52
 
@@ -17,9 +20,16 @@ export function Side() {
   const empty = useEditor((s) => !s.width)
   const [tab, setTab] = useState<'layers' | 'history'>('layers')
   const panel = kind && kind !== 'transform' && kind !== 'crop' && kind !== 'corners'
+  const narrow = useNarrow()
+  const visible = open || !!panel
+  const presence = usePresence(visible, 200)
+  const closing = narrow && presence.closing
+  const [hadPanel, setHadPanel] = useState(false)
+  if (visible && hadPanel !== !!panel) setHadPanel(!!panel)
+  const showPanel = visible ? !!panel : closing && hadPanel
   return (
-    <aside className="side" data-open={open || !!panel} data-session={!!panel}>
-      {panel ? <SessionPanel /> : (
+    <aside className="side" data-open={visible || closing} data-closing={closing} data-session={showPanel} inert={closing}>
+      {showPanel ? <SessionPanel /> : (
         <>
           <ColorPicker />
           <div className="side-tabs">
@@ -42,9 +52,25 @@ function Layers() {
     settle()
     run()
   }
+  // Rows slide to their new places instead of jumping there.
+  const list = useRef<HTMLUListElement>(null)
+  const before = useRef<string[]>([])
+  useLayoutEffect(() => {
+    const ids = layers.map((l) => l.id).toReversed()
+    const old = before.current
+    before.current = ids
+    if (calm() || !ids.some((id) => old.includes(id))) return
+    ids.forEach((id, i) => {
+      const row = list.current!.children[i]
+      const was = old.indexOf(id)
+      if (was < 0) row.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: SPRING })
+      // Added to a slide that is still going, so quick changes stay smooth.
+      else if (was !== i) row.animate([{ transform: `translateY(${(was - i) * ROW}px)` }, { transform: 'none' }], { duration: 260, easing: SPRING, composite: 'add' })
+    })
+  }, [layers])
   return (
     <>
-      <ul className="layers">
+      <ul className="layers" ref={list}>
         {layers.toReversed().map((layer) => <Row key={layer.id} layer={layer} active={layer.id === activeId} />)}
       </ul>
       <div className="layer-settings">

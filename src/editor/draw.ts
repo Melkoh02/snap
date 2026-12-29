@@ -1,6 +1,7 @@
 import { drawn, makeCanvas, context, contentBox } from './canvas'
 import { HANDLES, placeAt, pointOn, type Placement } from './geometry'
 import { live, type Drawn } from './live'
+import { calm, easeOut, elastic } from './motion'
 import { maskMatrix } from './mask'
 import { isBrush, useEditor } from './store'
 import { transformOf } from './transform'
@@ -79,15 +80,33 @@ function checkerboard() {
 
 let buffer: Canvas | null = null
 
-/** Draw the stage: the document where the view puts it, then whatever helps with the current tool. */
-export function drawStage(canvas: Canvas, ratio: number) {
+/** Which handles are showing, and since when. */
+let shown = ''
+let since = 0
+let moving = false
+/** How far along something that just appeared is, from 0 to 1. */
+function age(key: string, ms: number) {
+  const now = performance.now()
+  if (key !== shown) {
+    shown = key
+    since = now
+  }
+  const t = calm() ? 1 : Math.min(1, (now - since) / ms)
+  if (t < 1) moving = true
+  return t
+}
+const POP = 380
+
+/** Draw the stage: the document where the view puts it, then whatever helps with the current tool. Says whether something is still moving. */
+export function drawStage(canvas: Canvas, ratio: number): boolean {
+  moving = false
   const state = useEditor.getState()
   const { width, height, selection, session, tool, options } = state
   const { zoom, x, y } = viewOf(state)
   const ctx = context(canvas)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
-  if (!width || !canvas.width || !canvas.height) return
+  if (!width || !canvas.width || !canvas.height) return false
 
   // Layers are put together on their own canvas, so blending never picks up the checkerboard.
   buffer ??= makeCanvas(1, 1)
@@ -151,18 +170,35 @@ export function drawStage(canvas: Canvas, ratio: number) {
     for (const point of session.points) path.lineTo(point.x, point.y)
     if (live.pointer) path.lineTo((live.pointer.x - x) / zoom, (live.pointer.y - y) / zoom)
     trace(path, false)
-    for (const point of session.points) knob(ctx, point.x * zoom + x, point.y * zoom + y)
+    const last = session.points.length - 1
+    const pop = elastic(age(`corner ${last}`, POP))
+    session.points.forEach((point, i) => knob(ctx, point.x * zoom + x, point.y * zoom + y, i === last ? pop : 1))
   }
-  if (session?.kind === 'crop') drawCrop(ctx, session.box, { zoom, x, y }, canvas.width / ratio, canvas.height / ratio)
+  if (session?.kind === 'crop') drawCrop(ctx, cropNow(session.box), { zoom, x, y }, canvas.width / ratio, canvas.height / ratio)
   if (tool === 'move' && !live.layers) {
     const frame = frameNow()
-    if (frame) drawFrame(ctx, frame.place, frame.size, { zoom, x, y })
-  }
+    if (frame) drawFrame(ctx, frame.place, frame.size, { zoom, x, y }, elastic(age(`frame ${state.activeId}`, POP)))
+  } else if (tool !== 'move' && !session) shown = ''
   if (isBrush(tool) && live.pointer) {
     const { size } = options.brushes[tool]
     circle(ctx, live.pointer, Math.max(1.5, (size * zoom) / 2))
     if (tool === 'clone' && live.source) circle(ctx, { x: live.source.x * zoom + x, y: live.source.y * zoom + y }, 5)
   }
+  return moving
+}
+
+/** The crop box, on its way if its shape was just chosen from the list. */
+function cropNow(box: Box): Box {
+  if (!live.cropFrom || calm()) return box
+  const { box: from, at } = live.cropFrom
+  const t = (performance.now() - at) / 260
+  if (t >= 1) {
+    live.cropFrom = null
+    return box
+  }
+  moving = true
+  const mix = (a: number, b: number) => a + (b - a) * easeOut(Math.max(0, t))
+  return { x: mix(from.x, box.x), y: mix(from.y, box.y), width: mix(from.width, box.width), height: mix(from.height, box.height) }
 }
 
 /** The layers, with an unfinished transform in place and the text being typed left out. */
@@ -200,9 +236,9 @@ function circle(ctx: Ctx, { x, y }: { x: number; y: number }, radius: number) {
   }
 }
 
-function knob(ctx: Ctx, x: number, y: number) {
+function knob(ctx: Ctx, x: number, y: number, size = 1) {
   ctx.beginPath()
-  ctx.arc(x, y, 5.5, 0, Math.PI * 2)
+  ctx.arc(x, y, Math.max(0, 5.5 * size), 0, Math.PI * 2)
   ctx.fillStyle = '#fff'
   ctx.strokeStyle = 'rgb(0 0 0 / .45)'
   ctx.lineWidth = 2
@@ -213,7 +249,7 @@ function knob(ctx: Ctx, x: number, y: number) {
 /** How far the turning handle stands off the frame, on screen. */
 export const TURN_REACH = 26
 
-function drawFrame(ctx: Ctx, place: Placement, size: { width: number; height: number }, { zoom, x, y }: At) {
+function drawFrame(ctx: Ctx, place: Placement, size: { width: number; height: number }, { zoom, x, y }: At, pop: number) {
   const onStage = (point: { x: number; y: number }) => ({ x: point.x * zoom + x, y: point.y * zoom + y })
   const handles = HANDLES.map((handle) => onStage(pointOn(place, size, handle)))
   ctx.beginPath()
@@ -231,8 +267,8 @@ function drawFrame(ctx: Ctx, place: Placement, size: { width: number; height: nu
   ctx.moveTo(handles[4].x, handles[4].y)
   ctx.lineTo(end.x, end.y)
   ctx.stroke()
-  knob(ctx, end.x, end.y)
-  for (const handle of handles) knob(ctx, handle.x, handle.y)
+  knob(ctx, end.x, end.y, pop)
+  for (const handle of handles) knob(ctx, handle.x, handle.y, pop)
 }
 
 /** Where the turning handle is, on the document: above the top side. */
@@ -243,6 +279,7 @@ export function turnHandle(place: Placement, size: { width: number; height: numb
 }
 
 function drawCrop(ctx: Ctx, box: Box, { zoom, x, y }: At, width: number, height: number) {
+  const t = age('crop', POP)
   const left = box.x * zoom + x
   const top = box.y * zoom + y
   const w = box.width * zoom
@@ -250,7 +287,7 @@ function drawCrop(ctx: Ctx, box: Box, { zoom, x, y }: At, width: number, height:
   ctx.beginPath()
   ctx.rect(0, 0, width, height)
   ctx.rect(left, top, w, h)
-  ctx.fillStyle = 'rgb(18 18 18 / .72)'
+  ctx.fillStyle = `rgb(18 18 18 / ${0.72 * easeOut(Math.min(1, t * 1.8))})`
   ctx.fill('evenodd')
   ctx.beginPath()
   for (const part of [1 / 3, 2 / 3]) {
@@ -265,5 +302,5 @@ function drawCrop(ctx: Ctx, box: Box, { zoom, x, y }: At, width: number, height:
   ctx.strokeStyle = '#fff'
   ctx.lineWidth = 1.5
   ctx.strokeRect(left, top, w, h)
-  for (const handle of HANDLES) knob(ctx, left + (w * (handle.x + 1)) / 2, top + (h * (handle.y + 1)) / 2)
+  for (const handle of HANDLES) knob(ctx, left + (w * (handle.x + 1)) / 2, top + (h * (handle.y + 1)) / 2, elastic(t))
 }

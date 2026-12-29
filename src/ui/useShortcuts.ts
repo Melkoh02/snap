@@ -3,7 +3,7 @@ import * as commands from '../editor/commands'
 import { onPaste } from '../editor/files'
 import { isSaving } from '../editor/project'
 import { isBrush, setBrush, swapColors, useEditor } from '../editor/store'
-import { fit, zoomBy, zoomTo } from '../editor/view'
+import { fit, glideBy, glideTo } from '../editor/view'
 import { toggleHelp } from './help'
 import { pickFiles } from './pickFiles'
 import { TOOLS } from './toolList'
@@ -27,10 +27,10 @@ const withCtrl: Record<string, (shift: boolean) => void> = {
 const plain: Record<string, (shift: boolean) => void> = {
   x: swapColors,
   '0': fit,
-  '1': () => zoomTo(1),
-  '+': () => zoomBy(1.4),
-  '=': () => zoomBy(1.4),
-  '-': () => zoomBy(1 / 1.4),
+  '1': () => glideTo(1),
+  '+': () => glideBy(1.4),
+  '=': () => glideBy(1.4),
+  '-': () => glideBy(1 / 1.4),
   '[': () => resizeBrush(1 / 1.2),
   ']': () => resizeBrush(1.2),
   delete: () => commands.clearSelected(),
