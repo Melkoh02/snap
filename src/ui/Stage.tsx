@@ -11,7 +11,7 @@ import { panBy, toDocument, viewOf, zoomBy } from '../editor/view'
 import { pickFiles } from './pickFiles'
 import { held } from './useShortcuts'
 
-const CURSORS: Record<string, string> = { move: 'default', hand: 'grab', text: 'text', brush: 'none', eraser: 'none', clone: 'none', heal: 'none', retouch: 'none' }
+const CURSORS: Record<string, string> = { move: 'default', hand: 'grab', text: 'text', brush: 'none', eraser: 'none', clone: 'none', mark: 'none', heal: 'none', retouch: 'none' }
 
 function within(element: HTMLElement, { clientX, clientY }: { clientX: number; clientY: number }): Point {
   const { left, top } = element.getBoundingClientRect()
@@ -103,7 +103,7 @@ export function Stage() {
       gesture.current = 'pan'
       return
     }
-    if (busy || (session && session.kind !== 'crop' && session.kind !== 'transform')) return
+    if (busy || (session && session.kind !== 'crop' && session.kind !== 'transform' && session.kind !== 'corners')) return
     const press = pressOf(event)
     if (now === 'clone' && pickingSource) {
       setCloneSource(press.p)
@@ -116,7 +116,7 @@ export function Stage() {
     const at = onStage(event)
     const before = pointers.current.get(event.pointerId)
     live.pointer = event.pointerType === 'touch' ? null : at
-    if (isBrush(tool)) redraw()
+    if (isBrush(tool) || useEditor.getState().session?.kind === 'corners') redraw()
     if (!before) return
     if (gesture.current === 'pan') {
       const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1]

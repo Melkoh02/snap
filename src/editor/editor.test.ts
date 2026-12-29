@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { hexToHsv, hsvToHex, parseHex } from './color'
 import { FILTERS, startValues, type FilterId, type Pixels } from './filters'
 import { flood } from './flood'
-import { boundsOf, boxBetween, placeAt, pointOn, resize, resizeBox } from './geometry'
+import { boundsOf, boxBetween, placeAt, pointOn, resize, resizeBox, turnedAt } from './geometry'
 import { heal } from './heal'
 import { traceOutline } from './outline'
 
@@ -47,6 +47,13 @@ describe('geometry', () => {
     expect(place.scaleY).toBeCloseTo(2)
   })
   it('never shrinks to nothing', () => expect(resize(placeAt(box), box, { x: 1, y: 0 }, { x: 10, y: 0 }, false).scaleX).toBeCloseTo(0.01))
+  it('follows a box through turns and flips of the picture around it', () => {
+    const frame = { width: 200, height: 100 }
+    expect(turnedAt(box, frame, 'right')).toEqual({ x: 40, y: 10 })
+    expect(turnedAt(box, frame, 'left')).toEqual({ x: 10, y: 90 })
+    const across = { ...box, ...turnedAt(box, frame, 'across') }
+    expect(turnedAt(across, frame, 'across')).toEqual({ x: 10, y: 10 })
+  })
   it('swaps sides after a quarter turn', () => expect(boundsOf({ ...placeAt(box), turn: Math.PI / 2 }, box)).toEqual({ x: 35, y: -15, width: 50, height: 100 }))
   it('draws a box in any direction', () => {
     expect(boxBetween({ x: 10, y: 10 }, { x: 4, y: 7 })).toEqual({ x: 4, y: 7, width: 6, height: 3 })

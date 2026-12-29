@@ -9,6 +9,7 @@ const SHORTCUTS = [
   ['Straight line with the brush', 'Shift Click'],
   ['Add to a selection', 'Shift Drag'],
   ['Take away from a selection', 'Alt Drag'],
+  ['Take back the last corner', 'Backspace'],
   ['Move the layer by one pixel', '← → ↑ ↓'],
   ['Apply or cancel', 'Enter Esc'],
   ['Look around', 'Space Drag'],

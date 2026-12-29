@@ -33,7 +33,7 @@ async function write(state: Shown) {
   const { projectId, name, width, height, activeId, layers } = state
   const already = await storage.pictureIds()
   const pictures = new Map<string, Blob>()
-  for (const { canvas } of layers) {
+  for (const canvas of layers.flatMap((l) => (l.mask ? [l.canvas, l.mask.canvas] : [l.canvas]))) {
     const id = idOf(canvas)
     if (!already.has(id) && !pictures.has(id)) pictures.set(id, await toBlob(canvas))
   }
@@ -41,7 +41,7 @@ async function write(state: Shown) {
   const poster = scaleCanvas(flatten(state), width * by, height * by).toDataURL('image/webp', 0.8)
   await storage.saveProject({
     id: projectId, name, width, height, activeId, savedAt: Date.now(), poster,
-    layers: layers.map(({ canvas, ...layer }) => ({ ...layer, picture: idOf(canvas) })),
+    layers: layers.map(({ canvas, mask, ...layer }) => ({ ...layer, picture: idOf(canvas), ...(mask && { mask: { picture: idOf(mask.canvas), dx: mask.dx, dy: mask.dy } }) })),
   }, pictures)
 }
 
@@ -77,6 +77,16 @@ function hold(id: string): Promise<boolean> {
   })
 }
 
+async function load(picture: string): Promise<Canvas | null> {
+  const blob = await storage.loadPicture(picture)
+  if (!blob) return null
+  const bitmap = await createImageBitmap(blob)
+  const canvas = drawn(bitmap.width, bitmap.height, (ctx) => ctx.drawImage(bitmap, 0, 0))
+  bitmap.close()
+  stored.set(canvas, picture)
+  return canvas
+}
+
 async function show(id: string) {
   const project = await storage.loadProject(id)
   if (!project) return false
@@ -85,14 +95,9 @@ async function show(id: string) {
     notify(`“${project.name}” is open in another tab.`)
     return false
   }
-  const layers = await Promise.all(project.layers.map(async ({ picture, ...layer }): Promise<Layer | null> => {
-    const blob = await storage.loadPicture(picture)
-    if (!blob) return null
-    const bitmap = await createImageBitmap(blob)
-    const canvas = drawn(bitmap.width, bitmap.height, (ctx) => ctx.drawImage(bitmap, 0, 0))
-    bitmap.close()
-    stored.set(canvas, picture)
-    return { ...layer, canvas }
+  const layers = await Promise.all(project.layers.map(async ({ picture, mask, ...layer }): Promise<Layer | null> => {
+    const [canvas, hidden] = await Promise.all([load(picture), mask && load(mask.picture)])
+    return canvas && { ...layer, canvas, ...(mask && hidden && { mask: { canvas: hidden, dx: mask.dx, dy: mask.dy } }) }
   }))
   const found = layers.filter((l) => l !== null)
   if (!found.length) {

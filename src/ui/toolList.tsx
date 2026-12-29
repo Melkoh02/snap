@@ -1,5 +1,5 @@
 import {
-  Bandage, Brush, Crop, Droplet, Eraser, Hand, Lasso, Move, PaintBucket, Pipette, Shapes, SquareDashed, Stamp, Type, WandSparkles,
+  Bandage, Brush, Crop, Droplet, Eraser, Hand, Highlighter, Lasso, Move, PaintBucket, Pipette, Shapes, SquareDashed, Stamp, Type, WandSparkles,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Tool } from '../editor/store'
@@ -9,6 +9,7 @@ export const TOOLS: ({ id: Tool; name: string; key: string; Icon: ComponentType 
   { id: 'move', name: 'Move', key: 'V', Icon: Move },
   { id: 'select', name: 'Select', key: 'M', Icon: SquareDashed },
   { id: 'lasso', name: 'Lasso', key: 'L', Icon: Lasso },
+  { id: 'mark', name: 'Select brush', key: 'Q', Icon: Highlighter },
   { id: 'wand', name: 'Wand', key: 'W', Icon: WandSparkles },
   { id: 'crop', name: 'Crop', key: 'C', Icon: Crop },
   null,

@@ -2,13 +2,13 @@ import { create } from 'zustand'
 import type { FilterId, Values } from './filters'
 import type { Placement } from './geometry'
 import type { SelectMode } from './selection'
-import type { Box, Canvas, Doc, Layer } from './types'
+import type { Box, Canvas, Doc, Layer, Point } from './types'
 
 export type Tool =
-  | 'move' | 'select' | 'lasso' | 'wand' | 'crop' | 'picker'
+  | 'move' | 'select' | 'lasso' | 'mark' | 'wand' | 'crop' | 'picker'
   | 'brush' | 'eraser' | 'fill' | 'gradient' | 'clone' | 'heal' | 'retouch'
   | 'shape' | 'text' | 'hand'
-export type BrushTool = 'brush' | 'eraser' | 'clone' | 'heal' | 'retouch'
+export type BrushTool = 'mark' | 'brush' | 'eraser' | 'clone' | 'heal' | 'retouch'
 export type Brush = { size: number; softness: number; opacity: number }
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow'
 
@@ -16,8 +16,9 @@ export type Options = {
   brushes: Record<BrushTool, Brush>
   /** Square, hard-edged marks, for drawing pixel by pixel. */
   pixelBrush: boolean
-  retouch: 'blur' | 'sharpen' | 'lighten' | 'darken'
+  retouch: 'blur' | 'sharpen' | 'lighten' | 'darken' | 'smudge'
   selectShape: 'rectangle' | 'ellipse'
+  lasso: 'free' | 'corners'
   selectMode: SelectMode
   tolerance: number
   connected: boolean
@@ -47,6 +48,8 @@ export type Session =
       place: Placement
     }
   | { kind: 'crop'; box: Box }
+  /** A selection drawn corner by corner. */
+  | { kind: 'corners'; points: Point[]; mode: SelectMode }
   | { kind: 'filter'; id: FilterId; values: Values }
   | { kind: 'resize' | 'canvas' | 'new' }
 
@@ -64,6 +67,8 @@ type State = Doc & {
   session: Session | null
   /** The text layer being typed in. */
   typing: string | null
+  /** The layer whose mask is being changed instead of its picture. */
+  maskOn: string | null
   /** Where the document sits on the stage, or null to fit it in. */
   view: View | null
   stage: { width: number; height: number }
@@ -93,6 +98,7 @@ export const useEditor = create<State>(() => ({
   tool: 'move',
   options: {
     brushes: {
+      mark: { size: 60, softness: 0, opacity: 100 },
       brush: BRUSH,
       eraser: { ...BRUSH, size: 40 },
       clone: { ...BRUSH, size: 60, softness: 50 },
@@ -102,6 +108,7 @@ export const useEditor = create<State>(() => ({
     pixelBrush: false,
     retouch: 'blur',
     selectShape: 'rectangle',
+    lasso: 'free',
     selectMode: 'replace',
     tolerance: 15,
     connected: true,
@@ -122,6 +129,7 @@ export const useEditor = create<State>(() => ({
   secondary: '#ffffff',
   session: null,
   typing: null,
+  maskOn: null,
   view: null,
   stage: { width: 0, height: 0 },
   past: [],
@@ -146,7 +154,7 @@ function withinMemory(past: Step[]): Step[] {
   let bytes = 0
   for (let i = past.length - 1; i >= 0; i--) {
     const { layers, selection } = past[i].doc
-    for (const canvas of [...layers.map((l) => l.canvas), ...(selection ? [selection.mask] : [])]) {
+    for (const canvas of [...layers.flatMap((l) => (l.mask ? [l.canvas, l.mask.canvas] : [l.canvas])), ...(selection ? [selection.mask] : [])]) {
       if (seen.has(canvas)) continue
       seen.add(canvas)
       bytes += canvas.width * canvas.height * 4
@@ -218,7 +226,7 @@ export function showDoc(doc: Omit<Doc, 'selection'>, name: string, label: string
 /** Close the document, leaving nothing open. */
 export const clearDoc = () => showDoc({ width: 0, height: 0, layers: [], activeId: null }, 'Untitled', 'Start', '')
 
-export const isBrush = (tool: Tool): tool is BrushTool => tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal' || tool === 'retouch'
+export const isBrush = (tool: Tool): tool is BrushTool => tool === 'mark' || tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal' || tool === 'retouch'
 
 /** Let the interface show `message` before slow work starts. */
 export async function whileBusy(message: string, work: () => void | Promise<void>) {

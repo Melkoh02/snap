@@ -6,6 +6,15 @@ type Size = { width: number; height: number }
 /** Which corner or side is held: -1, 0 or 1 along each axis. */
 export type Handle = { x: -1 | 0 | 1; y: -1 | 0 | 1 }
 
+export type Turn = 'right' | 'left' | 'across' | 'down'
+
+/** Where a box inside a frame ends up once the frame is turned or flipped. */
+export function turnedAt(box: Box, frame: { width: number; height: number }, turn: Turn): Point {
+  const right = frame.width - box.x - box.width
+  const below = frame.height - box.y - box.height
+  return { right: { x: below, y: box.x }, left: { x: box.y, y: right }, across: { x: right, y: box.y }, down: { x: box.x, y: below } }[turn]
+}
+
 export const HANDLES: Handle[] = [
   { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
   { x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 },

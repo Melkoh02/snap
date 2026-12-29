@@ -176,6 +176,9 @@ kbd { font: inherit; }
 .layer[data-lifted='true'] { z-index: 1; background: var(--hover); box-shadow: 0 6px 18px rgb(0 0 0 / .5); }
 .layer-pick { flex: 1; display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 6px; border-radius: 8px; text-align: left; touch-action: pan-y; }
 .layer-pick canvas { flex: none; width: 40px; height: 40px; border-radius: 4px; }
+.mask-pick { flex: none; height: 40px; border-radius: 6px; }
+.mask-pick canvas { display: block; width: 40px; height: 40px; border-radius: 4px; }
+.mask-pick[aria-pressed='true'] { box-shadow: 0 0 0 2px #fff; }
 .layer-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer[aria-current='true'] .layer-pick span { font-weight: 600; }
 .layer[data-hidden='true'] .layer-pick { opacity: .4; }

@@ -26,7 +26,7 @@ export function Tools() {
           aria-pressed={tool === item.id} disabled={empty} onClick={() => setTool(item.id)}
         >
           <item.Icon />
-          <span className="small-only">{item.name.replace('Colour picker', 'Picker')}</span>
+          <span className="small-only">{item.name.replace('Colour picker', 'Picker').replace('Select brush', 'Mark')}</span>
         </button>
       ) : <hr key={i} />)}
     </div>

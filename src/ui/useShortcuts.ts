@@ -80,7 +80,7 @@ function onKeyDown(event: KeyboardEvent) {
   if (run) {
     if (key === 'enter' && target.matches('button')) return
     if (key.startsWith('arrow') && target.matches('input')) return
-    if ((key === 'delete' || key === 'backspace') && session) return
+    if ((key === 'delete' || key === 'backspace') && session) return session.kind === 'corners' ? commands.dropCorner() : undefined
     event.preventDefault()
     run(event.shiftKey)
   } else if (tool && !event.altKey) commands.setTool(tool.id)
