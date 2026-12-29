@@ -1,5 +1,7 @@
 /** Every adjustment and effect, as plain functions over pixels. */
 
+import { CHANNELS, pointKey, smooth, STOPS, type Channel } from './curve'
+
 export type Pixels = { data: Uint8ClampedArray; width: number; height: number }
 export type Values = Record<string, number>
 type Param = { key: string; label: string; min: number; max: number; step?: number; value: number; unit?: string }
@@ -138,6 +140,20 @@ export const FILTERS = {
     ],
     run: (image, { black, middle, white }) =>
       curve(image, (value) => 255 * Math.min(1, Math.max(0, (value - black) / Math.max(1, white - black))) ** (1 / middle)),
+  },
+  curves: {
+    name: 'Curves',
+    group: 'adjust',
+    params: (Object.keys(CHANNELS) as Channel[]).flatMap((channel) => STOPS.map((stop, i) => ({ key: pointKey(channel, i), label: '', min: 0, max: 255, value: stop }))),
+    run: ({ data }, values) => {
+      const level = (channel: Channel) => smooth(STOPS.map((_, i) => values[pointKey(channel, i)]))
+      const all = level('all')
+      const tables = (['red', 'green', 'blue'] as const).map((channel) => {
+        const one = level(channel)
+        return Uint8ClampedArray.from({ length: 256 }, (_, value) => all(Math.min(255, Math.max(0, one(value)))))
+      })
+      for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) data[i + c] = tables[c][data[i + c]]
+    },
   },
   tones: {
     name: 'Shadows and highlights',

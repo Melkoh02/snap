@@ -4,6 +4,7 @@ import { changeFilter } from '../editor/filtering'
 import { filterOf, startValues } from '../editor/filters'
 import { LONGEST } from '../editor/files'
 import { useEditor } from '../editor/store'
+import { CurveEditor } from './CurveEditor'
 import { Choice, NumberField, Slider } from './controls'
 
 /** Settings for something about to be applied. It takes the side's place, so the picture stays in view. */
@@ -13,18 +14,11 @@ export function SessionPanel() {
   if (session?.kind === 'resize') return <ResizePanel />
   if (session?.kind === 'canvas') return <CanvasPanel />
   if (session?.kind === 'new') return <NewPanel />
-  if (session?.kind === 'leave') {
-    return (
-      <Panel title="Close this picture?" action="Close it" onApply={session.then}>
-        <p>Its latest changes haven’t been exported, and will be lost.</p>
-      </Panel>
-    )
-  }
   if (session?.kind !== 'filter') return null
   const filter = filterOf(session.id)
   return (
     <Panel title={filter.name} action="Apply" onApply={applySession} busy={busy}>
-      {filter.params.map(({ key, label, min, max, step, unit }) => {
+      {session.id === 'curves' ? <CurveEditor values={session.values} /> : filter.params.map(({ key, label, min, max, step, unit }) => {
         const value = session.values[key]
         return (
           <Slider

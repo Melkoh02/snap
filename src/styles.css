@@ -30,7 +30,7 @@ button, input, textarea { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-svg { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
+svg:not(.curve) { width: 18px; height: 18px; stroke-width: 1.75; flex: none; }
 
 .app {
   height: 100dvh;
@@ -231,6 +231,20 @@ kbd { font: inherit; }
 .commands button:disabled { color: #777; }
 .commands kbd { margin-left: auto; padding-left: 24px; color: #9a9a9a; font-size: 13px; }
 @media (hover: hover) { .commands button:hover:not(:disabled) { background: #3d3d3d; } }
+.projects-list { display: grid; gap: 2px; width: 300px; max-width: 100%; max-height: min(340px, 40dvh); margin: 6px 0 0; padding: 0; overflow: auto; list-style: none; scrollbar-width: thin; scrollbar-color: #555 transparent; }
+.projects-list li { display: flex; align-items: center; min-height: 56px; border-radius: 8px; }
+.projects-list button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 7px; color: var(--quiet); }
+.projects-list button:first-child:not(:last-child) { flex: 1; width: auto; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 8px; color: inherit; text-align: left; }
+.projects-list [aria-current='true'] { background: #3a3a3a; }
+.projects-list i { display: grid; place-items: center; flex: none; width: 64px; height: 40px; border-radius: 4px; overflow: hidden; background: #000; }
+.projects-list img { width: 64px; height: 40px; object-fit: contain; }
+.projects-list span { flex: 1; color: var(--quiet); font-size: 13px; }
+.projects-list b { display: block; overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.projects-list .deleting { gap: 6px; padding: 0 8px; }
+.projects-list .deleting span { overflow-wrap: anywhere; color: var(--ink); }
+.projects-list .deleting button { width: auto; height: 36px; padding: 0 12px; background: #454545; color: var(--ink); }
+.projects-list .deleting button:last-child { background: var(--ink); color: #111; font-weight: 600; }
+@media (hover: hover) { .projects-list li:not(.deleting) button:hover { background: var(--hover); } }
 .select {
   height: 34px;
   padding: 0 30px 0 10px;
@@ -252,6 +266,11 @@ kbd { font: inherit; }
 .session .choice { background: var(--ground); }
 .session .pair:last-child { margin-top: 4px; }
 .session .wide:not(.primary) { background: var(--raised); }
+.curve { align-self: center; width: 100%; max-width: min(100%, 30dvh + 40px); touch-action: none; cursor: ns-resize; }
+.curve rect { fill: var(--ground); }
+.curve path { fill: none; stroke: #3d3d3d; stroke-width: 1; }
+.curve polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.curve circle { stroke: var(--well); stroke-width: 2; }
 .anchor { display: flex; align-items: center; justify-content: space-between; color: #bdbdbd; }
 .anchor div { display: grid; grid-template-columns: repeat(3, 26px); gap: 3px; }
 .anchor button { height: 26px; border-radius: 5px; background: var(--raised); }

@@ -1,13 +1,16 @@
-import { context, coverDocument, drawn, fromPixels, intersect, makeCanvas, union } from './canvas'
+import { context, coverDocument, drawn, fromPixels, intersect, makeCanvas, opaqueBox, pixelsOf, union } from './canvas'
 import { flatten } from './draw'
 import { FILTERS } from './filters'
+import { heal } from './heal'
 import { clearLive, live, redraw } from './live'
-import { activeLayer, changeLayer, notify, useEditor, type BrushTool } from './store'
+import { activeLayer, changeLayer, notify, useEditor, whileBusy, type BrushTool } from './store'
 import type { Box, Canvas, Point } from './types'
 
-const LABELS = { brush: 'Brush', eraser: 'Erase', clone: 'Clone', retouch: 'Retouch' }
+const LABELS = { brush: 'Brush', eraser: 'Erase', clone: 'Clone', heal: 'Heal', retouch: 'Retouch' }
 const TILE = 256
 const MARGIN = 16
+/** What the heal tool shows until the pointer lifts. */
+const HEALING = '#ff5a4a'
 
 /** How far the clone tool's source is from the brush. Kept between strokes, until a new source is picked. */
 let offset: Point | null = null
@@ -65,6 +68,26 @@ function retouched(base: Canvas) {
   return { canvas: result, prepare }
 }
 
+/** The layer with everything under the marks replaced by its surroundings. */
+function healed(base: Canvas, marks: Canvas, limit: { mask: Canvas; x: number; y: number } | null): Canvas {
+  const area = limit ? drawn(marks.width, marks.height, (ctx) => {
+    ctx.drawImage(marks, 0, 0)
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.drawImage(limit.mask, limit.x, limit.y)
+  }) : marks
+  const spot = opaqueBox(pixelsOf(area))
+  const result = drawn(base.width, base.height, (ctx) => ctx.drawImage(base, 0, 0))
+  if (!spot) return result
+  // Look for a replacement up to about one and a half times its size away.
+  const reach = Math.round(Math.max(48, spot.width * 1.5, spot.height * 1.5))
+  const box = intersect({ x: spot.x - reach, y: spot.y - reach, width: spot.width + reach * 2, height: spot.height + reach * 2 }, { x: 0, y: 0, width: base.width, height: base.height })!
+  const image = context(base).getImageData(box.x, box.y, box.width, box.height)
+  const { data } = context(area).getImageData(box.x, box.y, box.width, box.height)
+  heal(image, Uint8Array.from({ length: box.width * box.height }, (_, i) => data[i * 4 + 3]))
+  context(result).putImageData(image, box.x, box.y)
+  return result
+}
+
 export function startStroke(tool: BrushTool, start: Point, pressure: number, joined: boolean) {
   const { options, primary, layers, width, height, selection } = useEditor.getState()
   const layer = activeLayer()
@@ -84,7 +107,7 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
   const base = coverDocument(layer, width, height)
   const work = drawn(base.canvas.width, base.canvas.height, (ctx) => ctx.drawImage(base.canvas, 0, 0))
   const marks = makeCanvas(work.width, work.height)
-  const tip = makeTip(size, softness, tool === 'brush' ? primary : '#000000')
+  const tip = makeTip(size, softness, tool === 'brush' ? primary : tool === 'heal' ? HEALING : '#000000')
   if (tool === 'clone') offset ??= { x: live.source!.x - start.x, y: live.source!.y - start.y }
   const copied = tool === 'clone' ? (options.allLayers ? { canvas: flatten({ width, height, layers }), x: 0, y: 0 } : base) : null
   const effect = tool === 'retouch' ? retouched(base.canvas) : null
@@ -132,8 +155,8 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
     ctx.clip()
     ctx.clearRect(x, y, box.width, box.height)
     ctx.drawImage(base.canvas, 0, 0)
-    ctx.globalAlpha = opacity / 100
-    if (tool === 'brush') ctx.drawImage(part, x, y)
+    ctx.globalAlpha = tool === 'heal' ? 0.5 : opacity / 100
+    if (tool === 'brush' || tool === 'heal') ctx.drawImage(part, x, y)
     else {
       ctx.globalCompositeOperation = 'destination-out'
       if (tool !== 'clone') ctx.drawImage(part, x, y)
@@ -181,8 +204,11 @@ export function startStroke(tool: BrushTool, start: Point, pressure: number, joi
   return {
     move: lineTo,
     up: () => {
-      changeLayer({ ...base, canvas: work }, LABELS[tool])
-      clearLive()
+      if (tool === 'heal') whileBusy('Healing…', () => changeLayer({ ...base, canvas: healed(base.canvas, marks, selection && { mask: selection.mask, x: -base.x, y: -base.y }) }, LABELS.heal)).finally(clearLive)
+      else {
+        changeLayer({ ...base, canvas: work }, LABELS[tool])
+        clearLive()
+      }
     },
     cancel: clearLive,
   }

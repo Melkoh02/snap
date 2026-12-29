@@ -11,7 +11,7 @@ import { panBy, toDocument, viewOf, zoomBy } from '../editor/view'
 import { pickFiles } from './pickFiles'
 import { held } from './useShortcuts'
 
-const CURSORS: Record<string, string> = { move: 'default', hand: 'grab', text: 'text', brush: 'none', eraser: 'none', clone: 'none', retouch: 'none' }
+const CURSORS: Record<string, string> = { move: 'default', hand: 'grab', text: 'text', brush: 'none', eraser: 'none', clone: 'none', heal: 'none', retouch: 'none' }
 
 function within(element: HTMLElement, { clientX, clientY }: { clientX: number; clientY: number }): Point {
   const { left, top } = element.getBoundingClientRect()

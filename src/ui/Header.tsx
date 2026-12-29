@@ -1,4 +1,4 @@
-import { ChevronDown, FilePlus, FolderOpen, ImagePlus, Keyboard, Layers, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react'
+import { ChevronDown, Download, FilePlus, FolderOpen, ImagePlus, Keyboard, Layers, Menu as MenuIcon, Redo2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { MENUS, redo, settle, undo, type Command } from '../editor/commands'
 import { encode, saveToDisk, type Format } from '../editor/files'
@@ -6,7 +6,9 @@ import { rename, useEditor, whileBusy, notify } from '../editor/store'
 import { Choice, Slider } from './controls'
 import { toggleHelp } from './help'
 import { Menu } from './Menu'
-import { leaving, pickFiles } from './pickFiles'
+import { install, useInstall } from '../install'
+import { pickFiles } from './pickFiles'
+import { Projects } from './Projects'
 
 export function Header() {
   const name = useEditor((s) => s.name)
@@ -48,16 +50,19 @@ export function Header() {
 }
 
 function FileCommands({ close, empty }: { close: () => void; empty: boolean }) {
+  const canInstall = useInstall((s) => !!s.prompt)
   const run = (action: () => void) => () => {
     close()
     action()
   }
   return (
     <div className="commands">
-      <button type="button" onClick={run(() => leaving(() => useEditor.setState({ session: { kind: 'new' } })))}><FilePlus />New…</button>
-      <button type="button" onClick={run(() => leaving(() => pickFiles(true)))}><FolderOpen />Open…<kbd>Ctrl O</kbd></button>
+      <button type="button" onClick={run(() => { settle(); useEditor.setState({ session: { kind: 'new' } }) })}><FilePlus />New…</button>
+      <button type="button" onClick={run(() => pickFiles(true))}><FolderOpen />Open…<kbd>Ctrl O</kbd></button>
       <button type="button" disabled={empty} onClick={run(() => pickFiles(false))}><ImagePlus />Add a picture as a layer…</button>
+      <Projects close={close} />
       <hr />
+      {canInstall && <button type="button" onClick={run(install)}><Download />Install as an app</button>}
       <button type="button" className="with-keyboard" onClick={run(toggleHelp)}><Keyboard />Keyboard shortcuts<kbd>?</kbd></button>
     </div>
   )

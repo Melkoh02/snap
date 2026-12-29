@@ -10,14 +10,14 @@ Pictures never leave your device.
 - **Move, resize and turn** a layer, or only the part you selected
 - **Select** by rectangle, ellipse, lasso or colour, then add, take away or keep the overlap. Soften the edge or invert it
 - **Paint** with a brush, eraser, fill or gradient. The brush can also draw single pixels
-- **Fix** with the clone tool, or blur, sharpen, lighten and darken by brush
+- **Fix** with the clone tool, heal spots from what is around them, or blur, sharpen, lighten and darken by brush
 - **Shapes and text**, each on its own layer. Text stays editable until you paint on it
-- **Ten adjustments and eleven effects**, previewed as you move the sliders, and limited to the selection if there is one
+- **Eleven adjustments, with curves, and eleven effects**, previewed as you move the sliders, and limited to the selection if there is one
 - **Crop, resize, rotate and flip**, and change the canvas around the picture
 - **History** to go back to any step
+- **Projects** are kept in the browser as you work, layers included
+- Install it as an app. Once opened, it also works without a connection
 - Open, drop or paste pictures. Export as PNG, JPG or WebP
-
-Nothing is saved between visits yet: export a picture before you close the tab.
 
 ## Development
 

@@ -3,6 +3,7 @@ import { hexToHsv, hsvToHex, parseHex } from './color'
 import { FILTERS, startValues, type FilterId, type Pixels } from './filters'
 import { flood } from './flood'
 import { boundsOf, boxBetween, placeAt, pointOn, resize, resizeBox } from './geometry'
+import { heal } from './heal'
 import { traceOutline } from './outline'
 
 /** One letter per pixel: # is black, . is white and a space is clear. */
@@ -65,13 +66,33 @@ describe('colour', () => {
   })
 })
 
+describe('heal', () => {
+  it('continues a gradient over a mark without leaving a trace', () => {
+    const [width, height] = [60, 60]
+    const clean = Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => (i % 4 === 3 ? 255 : 60 + ((i >> 2) % width) * 2))
+    const image = { data: clean.slice(), width, height }
+    const marks = new Uint8Array(width * height)
+    for (let y = 24; y < 34; y++) for (let x = 24; x < 34; x++) {
+      marks[y * width + x] = 255
+      image.data.set([255, 0, 0, 255], (y * width + x) * 4)
+    }
+    heal(image, marks)
+    expect(Math.max(...image.data.map((v, i) => Math.abs(v - clean[i])))).toBeLessThanOrEqual(3)
+  })
+  it('leaves a picture that is all marked alone', () => {
+    const image = picture('#.')
+    heal(image, new Uint8Array([1, 1]))
+    expect(image.data).toEqual(picture('#.').data)
+  })
+})
+
 describe('filters', () => {
   const noisy = () => {
     const image = picture('#..#', '.#  ', '..#.')
     for (let i = 0; i < image.data.length; i += 4) if (image.data[i + 3]) image.data[i] = (i * 37) % 256
     return image
   }
-  it.each(['light', 'levels', 'tones', 'colour', 'warmth'] as FilterId[])('%s changes nothing at first', (id) => {
+  it.each(['light', 'levels', 'curves', 'tones', 'colour', 'warmth'] as FilterId[])('%s changes nothing at first', (id) => {
     const image = noisy()
     FILTERS[id].run(image, startValues(id), 1)
     noisy().data.forEach((value, i) => expect(Math.abs(image.data[i] - value)).toBeLessThanOrEqual(1))

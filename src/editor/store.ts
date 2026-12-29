@@ -6,9 +6,9 @@ import type { Box, Canvas, Doc, Layer } from './types'
 
 export type Tool =
   | 'move' | 'select' | 'lasso' | 'wand' | 'crop' | 'picker'
-  | 'brush' | 'eraser' | 'fill' | 'gradient' | 'clone' | 'retouch'
+  | 'brush' | 'eraser' | 'fill' | 'gradient' | 'clone' | 'heal' | 'retouch'
   | 'shape' | 'text' | 'hand'
-export type BrushTool = 'brush' | 'eraser' | 'clone' | 'retouch'
+export type BrushTool = 'brush' | 'eraser' | 'clone' | 'heal' | 'retouch'
 export type Brush = { size: number; softness: number; opacity: number }
 export type ShapeKind = 'rectangle' | 'rounded' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow'
 
@@ -49,12 +49,13 @@ export type Session =
   | { kind: 'crop'; box: Box }
   | { kind: 'filter'; id: FilterId; values: Values }
   | { kind: 'resize' | 'canvas' | 'new' }
-  | { kind: 'leave'; then: () => void }
 
 export type View = { zoom: number; x: number; y: number }
 type Step = { doc: Doc; label: string }
 
 type State = Doc & {
+  /** Empty while nothing is open. */
+  projectId: string
   name: string
   tool: Tool
   options: Options
@@ -73,7 +74,6 @@ type State = Doc & {
   editKey: string | null
   /** The next press chooses what the clone tool copies. */
   pickingSource: boolean
-  saved: boolean
   /** On a narrow screen, whether the layers are showing. */
   sideOpen: boolean
   busy: string | null
@@ -88,6 +88,7 @@ export const useEditor = create<State>(() => ({
   layers: [],
   activeId: null,
   selection: null,
+  projectId: '',
   name: 'Untitled',
   tool: 'move',
   options: {
@@ -95,6 +96,7 @@ export const useEditor = create<State>(() => ({
       brush: BRUSH,
       eraser: { ...BRUSH, size: 40 },
       clone: { ...BRUSH, size: 60, softness: 50 },
+      heal: { size: 40, softness: 0, opacity: 100 },
       retouch: { size: 60, softness: 80, opacity: 50 },
     },
     pixelBrush: false,
@@ -127,14 +129,13 @@ export const useEditor = create<State>(() => ({
   label: 'Start',
   editKey: null,
   pickingSource: false,
-  saved: true,
   sideOpen: false,
   busy: null,
   notice: null,
 }))
 
 const { getState: get, setState: set } = useEditor
-export const newId = () => crypto.randomUUID()
+export const newId = (): string => crypto.randomUUID()
 export const docOf = ({ width, height, layers, activeId, selection }: State): Doc => ({ width, height, layers, activeId, selection })
 
 /** Undo keeps whole pictures, so it is limited by the memory they take. */
@@ -164,7 +165,6 @@ export function edit(change: Partial<Doc>, label: string, key: string | null = n
     future: [],
     label,
     editKey: key,
-    saved: false,
   })
 }
 /** The next edit starts a new undo step, whatever its key. */
@@ -177,7 +177,7 @@ export function travel(steps: number) {
   const now = state.past.length
   const to = Math.min(all.length - 1, Math.max(0, now + steps))
   if (to === now) return
-  set({ ...all[to].doc, label: all[to].label, past: all.slice(0, to), future: all.slice(to + 1).toReversed(), editKey: null, session: null, typing: null, saved: false })
+  set({ ...all[to].doc, label: all[to].label, past: all.slice(0, to), future: all.slice(to + 1).toReversed(), editKey: null, session: null, typing: null })
 }
 
 export const activeLayer = () => {
@@ -211,11 +211,14 @@ export const rename = (name: string) => set({ name })
 export const swapColors = () => set((s) => ({ primary: s.secondary, secondary: s.primary }))
 
 /** Show another document, with a fresh undo history. */
-export function showDoc(doc: Omit<Doc, 'selection'>, name: string, label: string) {
-  set({ ...doc, selection: null, name, label, session: null, typing: null, view: null, past: [], future: [], editKey: null, saved: true, notice: null })
+export function showDoc(doc: Omit<Doc, 'selection'>, name: string, label: string, projectId = newId()) {
+  set({ ...doc, projectId, selection: null, name, label, session: null, typing: null, view: null, past: [], future: [], editKey: null, notice: null })
 }
 
-export const isBrush = (tool: Tool): tool is BrushTool => tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'retouch'
+/** Close the document, leaving nothing open. */
+export const clearDoc = () => showDoc({ width: 0, height: 0, layers: [], activeId: null }, 'Untitled', 'Start', '')
+
+export const isBrush = (tool: Tool): tool is BrushTool => tool === 'brush' || tool === 'eraser' || tool === 'clone' || tool === 'heal' || tool === 'retouch'
 
 /** Let the interface show `message` before slow work starts. */
 export async function whileBusy(message: string, work: () => void | Promise<void>) {

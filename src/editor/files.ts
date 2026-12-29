@@ -95,5 +95,4 @@ export function saveToDisk(file: File) {
   link.download = file.name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
-  useEditor.setState({ saved: true })
 }

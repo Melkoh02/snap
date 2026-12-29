@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import * as commands from '../editor/commands'
 import { onPaste } from '../editor/files'
+import { isSaving } from '../editor/project'
 import { isBrush, setBrush, swapColors, useEditor } from '../editor/store'
 import { fit, zoomBy, zoomTo } from '../editor/view'
 import { toggleHelp } from './help'
-import { leaving, pickFiles } from './pickFiles'
+import { pickFiles } from './pickFiles'
 import { TOOLS } from './toolList'
 
 /** Keys that change what a press on the picture does. */
@@ -58,7 +59,7 @@ function onKeyDown(event: KeyboardEvent) {
   if (key === '?') return toggleHelp()
   if ((event.ctrlKey || event.metaKey) && key === 'o') {
     event.preventDefault()
-    return leaving(() => pickFiles(true))
+    return pickFiles(true)
   }
   if (!width || busy) return
   if (key === ' ') {
@@ -92,7 +93,7 @@ export function useShortcuts() {
     }
     const onBlur = () => void (held.space = false)
     const onLeave = (event: BeforeUnloadEvent) => {
-      if (!useEditor.getState().saved) event.preventDefault()
+      if (isSaving()) event.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)

@@ -82,8 +82,8 @@ function BrushOptions({ tool }: { tool: BrushTool }) {
         <Select label="Retouch" value={retouch} onChange={(value) => setOptions({ retouch: value })} options={{ blur: 'Blur', sharpen: 'Sharpen', lighten: 'Lighten', darken: 'Darken' }} />
       )}
       <Slider label="Size" min={1} max={500} curved value={brush.size} display={`${brush.size} px`} onChange={(size) => setBrush(tool, { size })} />
-      {!square && <Slider label="Softness" min={0} max={100} value={brush.softness} display={percent(brush.softness)} onChange={(softness) => setBrush(tool, { softness })} />}
-      <Slider label={tool === 'retouch' ? 'Strength' : 'Opacity'} min={1} max={100} value={brush.opacity} display={percent(brush.opacity)} onChange={(opacity) => setBrush(tool, { opacity })} />
+      {!square && tool !== 'heal' && <Slider label="Softness" min={0} max={100} value={brush.softness} display={percent(brush.softness)} onChange={(softness) => setBrush(tool, { softness })} />}
+      {tool === 'heal' ? <p>Paint over something to replace it with what is around it.</p> : <Slider label={tool === 'retouch' ? 'Strength' : 'Opacity'} min={1} max={100} value={brush.opacity} display={percent(brush.opacity)} onChange={(opacity) => setBrush(tool, { opacity })} />}
       {(tool === 'brush' || tool === 'eraser') && <Toggle label="Pixels" on={pixelBrush} onChange={(on) => setOptions({ pixelBrush: on })} />}
       {tool === 'clone' && (
         <>
