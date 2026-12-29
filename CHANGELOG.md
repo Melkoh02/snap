@@ -2,6 +2,16 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- Layer masks: hide parts of a layer without erasing them. The eraser hides, the brush brings back and a gradient fades. Start one from a selection, or invert, apply or remove it
+- Lasso corner by corner
+- Select brush: paint over what you want to select
+- Grow or shrink a selection, and copy it to a new layer
+- Smudge, in the retouch tool
+
 ## [1.0.0] - 2026-12-29
 
 The first version.
@@ -20,4 +30,5 @@ The first version.
 - Installs as an app and works offline
 - Phone layout
 
+[1.1.0]: https://github.com/Melkoh02/snap/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Melkoh02/snap/releases/tag/v1.0.0
