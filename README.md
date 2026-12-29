@@ -1,0 +1,36 @@
+# Snap
+
+An image editor that runs in the browser: layers, selections, brushes, text, adjustments and effects, without the weight of a full studio program. The sibling of [Snip](https://github.com/Melkoh02/video-editor), with the same look. Made for desktop first, and it works on a phone too.
+
+Pictures never leave your device.
+
+## What it does
+
+- **Layers** with opacity and 15 blend modes. Drag to reorder, double-click to rename, merge or flatten
+- **Move, resize and turn** a layer, or only the part you selected
+- **Select** by rectangle, ellipse, lasso or colour, then add, take away or keep the overlap. Soften the edge or invert it
+- **Paint** with a brush, eraser, fill or gradient. The brush can also draw single pixels
+- **Fix** with the clone tool, or blur, sharpen, lighten and darken by brush
+- **Shapes and text**, each on its own layer. Text stays editable until you paint on it
+- **Ten adjustments and eleven effects**, previewed as you move the sliders, and limited to the selection if there is one
+- **Crop, resize, rotate and flip**, and change the canvas around the picture
+- **History** to go back to any step
+- Open, drop or paste pictures. Export as PNG, JPG or WebP
+
+Nothing is saved between visits yet: export a picture before you close the tab.
+
+## Development
+
+```sh
+npm install
+npm run dev
+```
+
+`npm run lint`, `npm test` and `npm run build` are the checks to pass before a commit.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/editor` | The document, tools, pixels and undo. Nothing here knows about React |
+| `src/ui` | The interface |
+
+A layer's canvas is never drawn on once it is part of the document. Every edit makes a new one, which is what lets undo keep the old. While something is being dragged, `live.ts` holds what is on screen.
