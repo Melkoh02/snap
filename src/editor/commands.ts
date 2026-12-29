@@ -3,11 +3,13 @@ import { toRgb } from './color'
 import { drawLayers, flatten } from './draw'
 import { applyFilter, closeFilter, openFilter } from './filtering'
 import { FILTERS, type FilterId } from './filters'
+import { turnedAt, type Turn } from './geometry'
 import { clearLive } from './live'
+import { addMask, applyMask, baked, invertMask, maskedLayer, maskSelected, removeMask } from './mask'
 import { invert, selectionOf } from './selection'
 import { activeLayer, addLayer, changeLayer, edit, newId, newLayer, notify, showDoc, travel, useEditor, whileBusy, type Tool } from './store'
 import { drawText } from './text'
-import { finishTyping } from './tools'
+import { finishCorners, finishTyping } from './tools'
 import { applyTransform, lift } from './transform'
 import type { Box, Canvas, Doc, Layer } from './types'
 
@@ -35,21 +37,34 @@ export function applySession() {
   else if (session?.kind === 'crop') {
     set({ session: null, tool: 'move' })
     cropTo(session.box)
-  }
+  } else if (session?.kind === 'corners') finishCorners()
 }
+
+/** Tools that can't work on a mask, so choosing one goes back to the picture. */
+const PICTURE_ONLY = new Set<Tool>(['fill', 'clone', 'heal', 'retouch', 'shape', 'text'])
 
 export function setTool(tool: Tool) {
   settle()
   const { width, height, selection } = get()
+  if (PICTURE_ONLY.has(tool)) set({ maskOn: null })
   set({ tool, session: tool === 'crop' && width ? { kind: 'crop', box: selection?.box ?? { x: 0, y: 0, width, height } } : null })
 }
 
 export function undo() {
   const { session, typing } = get()
+  if (session?.kind === 'corners' && session.points.length > 1) return dropCorner()
   if (session) return cancelSession()
   if (typing) finishTyping()
   travel(-1)
 }
+/** Take back the last corner of a selection being drawn. */
+export function dropCorner() {
+  const { session } = get()
+  if (session?.kind !== 'corners') return
+  if (session.points.length < 2) return cancelSession()
+  set({ session: { ...session, points: session.points.slice(0, -1) } })
+}
+
 export function redo() {
   if (!get().session) travel(1)
 }
@@ -86,11 +101,12 @@ export function resizePicture(width: number, height: number) {
     changeAll({ width, height }, (layer) => {
       const x = Math.round(layer.x * byX)
       const y = Math.round(layer.y * byY)
+      const mask = layer.mask && { canvas: scaleCanvas(layer.mask.canvas, layer.mask.canvas.width * byX, layer.mask.canvas.height * byY), dx: Math.round(layer.mask.dx * byX), dy: Math.round(layer.mask.dy * byY) }
       if (layer.text && Math.abs(byX / byY - 1) < 0.01) {
         const text = { ...layer.text, size: Math.max(1, layer.text.size * byX) }
-        return { x, y, text, canvas: drawText(text) }
+        return { x, y, mask, text, canvas: drawText(text) }
       }
-      return { x, y, text: undefined, canvas: scaleCanvas(layer.canvas, layer.canvas.width * byX, layer.canvas.height * byY) }
+      return { x, y, mask, text: undefined, canvas: scaleCanvas(layer.canvas, layer.canvas.width * byX, layer.canvas.height * byY) }
     }, 'Resize picture'))
 }
 
@@ -101,8 +117,6 @@ export function resizeSpace(width: number, height: number, at: { x: number; y: n
   const y = Math.round((height - doc.height) * at.y)
   changeAll({ width, height }, (l) => ({ x: l.x + x, y: l.y + y }), 'Canvas size')
 }
-
-type Turn = 'right' | 'left' | 'across' | 'down'
 
 function turned(source: Canvas, turn: Turn): Canvas {
   const { width, height } = source
@@ -116,27 +130,28 @@ function turned(source: Canvas, turn: Turn): Canvas {
   })
 }
 
+/** A layer's picture and mask after turning them around the layer's own frame. */
+function turnContents({ canvas, mask }: Layer, turn: Turn): Pick<Layer, 'canvas' | 'mask' | 'text'> {
+  const at = mask && turnedAt({ x: mask.dx, y: mask.dy, width: mask.canvas.width, height: mask.canvas.height }, canvas, turn)
+  return { text: undefined, canvas: turned(canvas, turn), mask: at && { canvas: turned(mask.canvas, turn), dx: at.x, dy: at.y } }
+}
+
 const TURN_NAMES = { right: 'Rotate right', left: 'Rotate left', across: 'Flip across', down: 'Flip down' }
 
 export function turnPicture(turn: Turn) {
   const { width, height } = get()
   const quarter = turn === 'right' || turn === 'left'
-  changeAll(quarter ? { width: height, height: width } : { width, height }, (l) => {
-    const box = boxOf(l)
-    const right = width - box.x - box.width
-    const below = height - box.y - box.height
-    const at = { right: { x: below, y: box.x }, left: { x: box.y, y: right }, across: { x: right, y: box.y }, down: { x: box.x, y: below } }[turn]
-    return { ...at, text: undefined, canvas: turned(l.canvas, turn) }
-  }, TURN_NAMES[turn])
+  changeAll(quarter ? { width: height, height: width } : { width, height }, (l) => ({ ...turnedAt(boxOf(l), { width, height }, turn), ...turnContents(l, turn) }), TURN_NAMES[turn])
 }
 
 export function turnLayer(turn: Turn) {
   const layer = activeLayer()
   if (!layer) return
-  const canvas = turned(layer.canvas, turn)
+  const contents = turnContents(layer, turn)
+  const { canvas } = contents
   const x = Math.round(layer.x + (layer.canvas.width - canvas.width) / 2)
   const y = Math.round(layer.y + (layer.canvas.height - canvas.height) / 2)
-  changeLayer({ ...layer, x, y, canvas, text: undefined }, TURN_NAMES[turn])
+  changeLayer({ ...layer, ...contents, x, y }, TURN_NAMES[turn])
 }
 
 /* Layers */
@@ -181,7 +196,7 @@ export function mergeDown() {
     ctx.translate(-box.x, -box.y)
     drawLayers(ctx, [{ ...below, blend: 'source-over', visible: true }, layers[at]])
   })
-  const merged = { ...below, x: box.x, y: box.y, text: undefined, canvas, opacity: 1, visible: true }
+  const merged = { ...below, x: box.x, y: box.y, text: undefined, mask: undefined, canvas, opacity: 1, visible: true }
   edit({ layers: layers.toSpliced(at - 1, 2, merged), activeId: below.id }, 'Merge down')
 }
 
@@ -221,7 +236,7 @@ export function invertSelection() {
 export function selectContents() {
   const layer = activeLayer()
   const { width, height } = get()
-  if (layer) edit({ selection: selectionOf(drawn(width, height, (ctx) => ctx.drawImage(layer.canvas, layer.x, layer.y))) }, 'Select contents')
+  if (layer) edit({ selection: selectionOf(drawn(width, height, (ctx) => ctx.drawImage(baked(layer).canvas, layer.x, layer.y))) }, 'Select contents')
 }
 
 /** Soften a selection's edge. */
@@ -234,12 +249,36 @@ export function feather(radius: number) {
   edit({ selection: selectionOf(fromPixels(image)) }, 'Soften edge')
 }
 
+const NUDGE = 5
+/** Move the selection's edge outwards, or inwards. */
+export function growSelection(out: boolean) {
+  const { selection, width, height } = get()
+  if (!selection) return
+  const from = out ? selection : invert(selection)
+  if (!from) return
+  const wider = selectionOf(drawn(width, height, (ctx) => {
+    ctx.drawImage(from.mask, 0, 0)
+    for (let i = 0; i < 24; i++) ctx.drawImage(from.mask, Math.round(Math.cos((i * Math.PI) / 12) * NUDGE), Math.round(Math.sin((i * Math.PI) / 12) * NUDGE))
+  }))
+  edit({ selection: wider && (out ? wider : invert(wider)) }, out ? 'Grow selection' : 'Shrink selection')
+}
+
+/** Put a copy of what is selected on its own layer. */
+export function selectionToLayer() {
+  const { selection } = get()
+  const layer = activeLayer()
+  if (!layer || !selection) return
+  addLayer(newLayer(`${layer.name} part`, lift(baked(layer), selection).piece, selection.box.x, selection.box.y), 'Selection to layer')
+  set({ selection: null })
+}
+
 let copied: { canvas: Canvas; x: number; y: number } | null = null
 
 export async function copy() {
   const { selection } = get()
-  const layer = activeLayer()
-  if (!layer) return
+  const active = activeLayer()
+  if (!active) return
+  const layer = baked(active)
   const box = selection?.box ?? contentBox(layer)
   if (!box) return notify('There is nothing here to copy.')
   copied = { canvas: selection ? lift(layer, selection).piece : crop(layer.canvas, { ...box, x: box.x - layer.x, y: box.y - layer.y }), x: box.x, y: box.y }
@@ -255,7 +294,9 @@ export async function copy() {
 export function clearSelected(label = 'Delete') {
   const { selection } = get()
   const layer = activeLayer()
-  if (selection && layer) changeLayer(lift(layer, selection).rest, label)
+  const masked = maskedLayer()
+  if (selection && masked) maskSelected(masked, true)
+  else if (selection && layer) changeLayer(lift(layer, selection).rest, label)
   else if (!selection) deleteLayer()
 }
 
@@ -278,6 +319,7 @@ export function fillSelection() {
   const { selection, primary, width, height } = get()
   const layer = activeLayer()
   if (!layer) return
+  if (maskedLayer()) return maskSelected(layer, false)
   const base = coverDocument(layer, width, height)
   const paint = drawn(width, height, (ctx) => {
     const [r, g, b] = toRgb(primary)
@@ -294,6 +336,8 @@ export function fillSelection() {
 
 export type Command = { label: string; keys?: string; run: () => void; disabled?: (doc: Doc) => boolean }
 const noSelection = (doc: Doc) => !doc.selection
+const hasMask = (doc: Doc) => !!doc.layers.find((l) => l.id === doc.activeId)?.mask
+const noMask = (doc: Doc) => !hasMask(doc)
 const isLowest = (doc: Doc) => doc.layers[0]?.id === doc.activeId
 const open = (kind: 'resize' | 'canvas') => () => set({ session: { kind } })
 const filters = (group: 'adjust' | 'effect') =>
@@ -317,6 +361,8 @@ export const MENUS: { name: string; groups: Command[][] }[] = [
         { label: 'Select all', keys: 'Ctrl A', run: selectAll },
         { label: 'Select layer contents', run: selectContents },
         { label: 'Invert selection', keys: 'Ctrl I', run: invertSelection },
+        { label: `Grow by ${NUDGE} px`, run: () => growSelection(true), disabled: noSelection },
+        { label: `Shrink by ${NUDGE} px`, run: () => growSelection(false), disabled: noSelection },
         { label: 'Soften selection edge', run: () => feather(8), disabled: noSelection },
         { label: 'Deselect', keys: 'Ctrl D', run: () => void deselect(), disabled: noSelection },
       ],
@@ -340,8 +386,15 @@ export const MENUS: { name: string; groups: Command[][] }[] = [
       [
         { label: 'New layer', keys: 'Ctrl Shift N', run: addEmptyLayer },
         { label: 'Duplicate', keys: 'Ctrl J', run: duplicateLayer },
+        { label: 'Selection to new layer', run: selectionToLayer, disabled: noSelection },
         { label: 'Merge down', keys: 'Ctrl E', run: mergeDown, disabled: isLowest },
         { label: 'Delete layer', run: () => deleteLayer(), disabled: (doc) => doc.layers.length < 2 },
+      ],
+      [
+        { label: 'Add mask', run: addMask, disabled: hasMask },
+        { label: 'Invert mask', run: invertMask, disabled: noMask },
+        { label: 'Apply mask', run: applyMask, disabled: noMask },
+        { label: 'Remove mask', run: removeMask, disabled: noMask },
       ],
       [
         { label: 'Centre on canvas', run: centreLayer },

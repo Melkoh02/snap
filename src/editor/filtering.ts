@@ -26,7 +26,7 @@ export function openFilter(id: FilterId) {
   const layer = activeLayer()
   if (!layer?.visible) return notify(layer ? 'This layer is hidden. Show it to change it.' : 'Choose a layer first.')
   if (!filterOf(id).params.length) return applyFilter(id, {})
-  useEditor.setState({ session: { kind: 'filter', id, values: startValues(id) } })
+  useEditor.setState({ maskOn: null, session: { kind: 'filter', id, values: startValues(id) } })
   previewFilter()
 }
 
