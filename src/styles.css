@@ -266,7 +266,7 @@ kbd { font: inherit; }
 .session .choice { background: var(--ground); }
 .session .pair:last-child { margin-top: 4px; }
 .session .wide:not(.primary) { background: var(--raised); }
-.curve { align-self: center; width: 100%; max-width: min(100%, 30dvh + 40px); touch-action: none; cursor: ns-resize; }
+.curve { margin-inline: auto; width: 100%; max-width: min(100%, 30dvh + 40px); touch-action: none; cursor: ns-resize; }
 .curve rect { fill: var(--ground); }
 .curve path { fill: none; stroke: #3d3d3d; stroke-width: 1; }
 .curve polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
@@ -341,6 +341,10 @@ input[type='range'].hue::-webkit-slider-thumb { width: 18px; height: 18px; margi
   }
   .side[data-open='true'] { display: flex; max-height: 56dvh; background: #212121; box-shadow: 0 0 0 1px #3d3d3d, 0 -16px 40px rgb(0 0 0 / .4); }
   .side[data-session='true'] { max-height: 48dvh; overflow: auto; }
+  /* All of the curve and its buttons, without scrolling. */
+  .side[data-session='true']:has(.curve) { max-height: 60dvh; }
+  .curve { max-width: 24dvh; }
+  .curve + p { display: none; }
   .side > .color { display: none; }
   .side .choice { background: var(--well); }
   .panel[data-list='true'] { max-height: 70dvh; overflow: auto; padding-inline: 8px; }
