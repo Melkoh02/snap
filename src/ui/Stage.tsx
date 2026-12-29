@@ -2,12 +2,13 @@ import { Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
 import { drawStage } from '../editor/draw'
 import { live, onLive, redraw } from '../editor/live'
+import { calm, SPRING } from '../editor/motion'
 import { isBrush, useEditor } from '../editor/store'
 import { setCloneSource } from '../editor/stroke'
 import { LINE_HEIGHT, paddingOf } from '../editor/text'
 import { finishTyping, restyle, startGesture, type Gesture, type Press } from '../editor/tools'
 import type { Point } from '../editor/types'
-import { panBy, toDocument, viewOf, zoomBy } from '../editor/view'
+import { glideBy, land, panBy, toDocument, viewOf, zoomBy } from '../editor/view'
 import { pickFiles } from './pickFiles'
 import { held } from './useShortcuts'
 
@@ -44,7 +45,7 @@ export function Stage() {
       const width = Math.round(stage.width * ratio)
       const height = Math.round(stage.height * ratio)
       if (target.width !== width || target.height !== height) Object.assign(target, { width, height })
-      drawStage(target, ratio)
+      if (drawStage(target, ratio)) ask()
       // Keep the selection's outline moving.
       if (selection && !session && !matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(ask, 90)
     }
@@ -59,6 +60,17 @@ export function Stage() {
     }
   }, [empty])
 
+  // A picture that opens or changes size settles into place.
+  const project = useEditor((s) => s.projectId)
+  const size = useEditor((s) => `${s.width} ${s.height}`)
+  const seen = useRef('')
+  useEffect(() => {
+    const opened = seen.current !== project
+    seen.current = project
+    if (calm()) return
+    canvas.current?.animate([{ opacity: opened ? 0 : 1, transform: `scale(${opened ? 0.96 : 0.985})` }, { opacity: 1, transform: 'none' }], { duration: opened ? 340 : 240, easing: SPRING })
+  }, [project, size])
+
   // Not through React, which can't stop the page from zooming too.
   useEffect(() => {
     const element = box.current!
@@ -66,7 +78,9 @@ export function Stage() {
       event.preventDefault()
       if (!useEditor.getState().width) return
       if (event.ctrlKey || event.metaKey || (event.deltaMode === 0 && Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 100 && !event.deltaX && !event.shiftKey)) {
-        zoomBy(Math.exp(-event.deltaY * (Math.abs(event.deltaY) >= 50 ? 0.0018 : 0.01)), within(element, event))
+        // A wheel moves in steps, which are smoothed. A pinch is already smooth.
+        if (Math.abs(event.deltaY) >= 50) glideBy(Math.exp(-event.deltaY * 0.0018), within(element, event))
+        else zoomBy(Math.exp(-event.deltaY * 0.01), within(element, event))
       } else if (event.shiftKey && !event.deltaX) panBy(-event.deltaY, 0)
       else panBy(-event.deltaX, -event.deltaY)
     }
@@ -92,6 +106,8 @@ export function Stage() {
     event.preventDefault()
     ;(document.activeElement as HTMLElement | null)?.blur()
     pointers.current.set(event.pointerId, onStage(event))
+    land()
+    live.cropFrom = null
     if (pointers.current.size > 1) {
       // A second finger means zooming, not drawing.
       if (gesture.current !== 'pan') gesture.current?.cancel()

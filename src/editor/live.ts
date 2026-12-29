@@ -1,4 +1,4 @@
-import type { Layer, Point } from './types'
+import type { Box, Layer, Point } from './types'
 
 /** A layer as drawn right now: perhaps at another size, or with a loose piece over it. */
 export type Drawn = Layer & { size?: { width: number; height: number }; piece?: { canvas: HTMLCanvasElement; matrix: DOMMatrix }; maskMatrix?: DOMMatrix }
@@ -13,6 +13,8 @@ export const live = {
   draft: null as Path2D | null,
   /** What the selection brush has gone over. */
   marked: null as { path: Path2D; size: number } | null,
+  /** The crop box before its shape was changed, and when that was, so it can ease over. */
+  cropFrom: null as { box: Box; at: number } | null,
   pointer: null as Point | null,
   /** Where the clone tool copies from. */
   source: null as Point | null,

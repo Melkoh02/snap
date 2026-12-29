@@ -9,7 +9,11 @@ import { Choice, NumberField, Slider } from './controls'
 
 /** Settings for something about to be applied. It takes the side's place, so the picture stays in view. */
 export function SessionPanel() {
-  const session = useEditor((s) => s.session)
+  const current = useEditor((s) => s.session)
+  // What was being set, while the panel leaves.
+  const [last, setLast] = useState(current)
+  if (current && current !== last) setLast(current)
+  const session = current ?? last
   const busy = useEditor((s) => !!s.busy)
   if (session?.kind === 'resize') return <ResizePanel />
   if (session?.kind === 'canvas') return <CanvasPanel />

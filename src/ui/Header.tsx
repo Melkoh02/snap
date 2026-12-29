@@ -34,8 +34,8 @@ export function Header() {
         ))}
       </nav>
       <span className="push" />
-      <button type="button" className="tool" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Undo2 /></button>
-      <button type="button" className="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Redo2 /></button>
+      <button type="button" className="tool undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Undo2 /></button>
+      <button type="button" className="tool redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Redo2 /></button>
       <button type="button" className="tool narrow" title="Layers" aria-label="Layers" disabled={empty} aria-expanded={sideOpen} onClick={() => { settle(); useEditor.setState({ sideOpen: !sideOpen }) }}><Layers /></button>
       <div className="narrow">
         <Menu label="Commands" list disabled={empty} trigger={<MenuIcon />}>
