@@ -2,6 +2,12 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-29
+
+### Fixed
+
+- A typo in the MIT license text
+
 ## [1.2.0] - 2026-12-29
 
 ### Added
@@ -40,6 +46,7 @@ The first version.
 - Installs as an app and works offline
 - Phone layout
 
+[1.2.1]: https://github.com/Melkoh02/snap/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Melkoh02/snap/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Melkoh02/snap/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Melkoh02/snap/releases/tag/v1.0.0
